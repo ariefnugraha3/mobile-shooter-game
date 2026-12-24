@@ -1,0 +1,164 @@
+class_name BoxerHud
+extends GameHud
+
+const POPUP_TIME := 0.9
+const BOLT := ["..aaa..", ".aabaa.", "aabbbaa", ".aabaa.", "..aaa.."]
+
+var _score: Label
+var _place: Label
+var _bolts: PipRow
+var _readings: Control
+var _name: Label
+var _health: MeterBar
+var _hint: Label
+var _popup: Label
+var _popup_left := 0.0
+var _best: Label
+var _over_title: Label
+var _over_stats: Label
+
+@onready var _game: TinBoxer = owner
+
+
+func _ready() -> void:
+	_build_strip()
+	_build_overlay()
+	_game.state_changed.connect(_on_state_changed)
+	_game.pause_changed.connect(func(_paused: bool) -> void: _refresh_panels())
+	_game.announced.connect(func(text: String) -> void: if _game.state == TinBoxer.State.PLAYING: _show_banner(text))
+	_game.noted.connect(_pop)
+
+
+func _process(delta: float) -> void:
+	_score.text = "%06d" % _game.score()
+	_place.text = _game.street.place_name()
+	_bolts.show_lit(_game.bolts)
+	var is_there := _game.phase != TinBoxer.Phase.DRIVING
+	_name.text = Foes.title(_game.bout.number) if is_there else "NEXT  " + Foes.title(_game.wins)
+	_health.visible = is_there
+	_health.set_ratio(_game.bout.health / _game.bout.most_health)
+	var text := _game.advice()
+	_hint.visible = text != "" and _popup_left <= 0.0
+	if _hint.text != text:
+		_hint.text = text
+	_popup_left -= delta
+	_popup.visible = _popup_left > 0.0
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	var key: Key = event.physical_keycode
+	if _game.state == TinBoxer.State.PLAYING:
+		if key == KEY_ESCAPE or key == KEY_P:
+			_console.press_start()
+	elif key == KEY_ENTER or key == KEY_SPACE:
+		_console.press_start()
+
+
+func _build_strip() -> void:
+	var strip := _make_strip()
+	var left := _column(strip)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 1)
+	_place = UiStyle.label("", 1, UiStyle.INK_DIM)
+	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left.add_child(_place)
+	_bolts = PipRow.new(BOLT, TinBoxer.BOLTS, {"a": UiStyle.AMBER, "b": UiStyle.BEZEL}, {"a": UiStyle.RECESS})
+	left.add_child(_bolts)
+	_score = UiStyle.label("", 2)
+	strip.add_child(_score)
+
+
+func _build_overlay() -> void:
+	_make_overlay()
+	_readings = Control.new()
+	_readings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_readings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_readings)
+	var foe := _column(_readings)
+	foe.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	foe.offset_top = 5.0
+	foe.add_theme_constant_override("separation", 3)
+	_name = UiStyle.label("", 2, UiStyle.INK)
+	foe.add_child(_name)
+	_health = MeterBar.new()
+	_health.fill = UiStyle.RED
+	_health.custom_minimum_size = Vector2(150, 6)
+	_health.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	foe.add_child(_health)
+
+	_hint = UiStyle.label("", 2, UiStyle.INK)
+	_high(_hint, 92.0)
+	_readings.add_child(_hint)
+	_popup = UiStyle.label("", 2, UiStyle.AMBER)
+	_high(_popup, 92.0)
+	_overlay.add_child(_popup)
+
+	_make_dim()
+	var menu := _add_panel(&"menu")
+	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
+	menu.offset_top = 14.0
+	menu.offset_bottom = -8.0
+	menu.add_theme_constant_override("separation", 7)
+	menu.add_child(UiStyle.label("TIN", 4))
+	menu.add_child(UiStyle.label("BOXER", 6, UiStyle.AMBER))
+	_best = UiStyle.label("", 2, UiStyle.INK_DIM)
+	menu.add_child(_best)
+	_add_action(menu, "START", _game.start_run)
+	var hint := "GUARD EVERY BLOW\nTHEN HIT WHERE IT IS OPEN"
+	if not OS.has_feature("mobile"):
+		hint = "A S D TO GUARD\nARROW KEYS TO PUNCH"
+	menu.add_child(UiStyle.label(hint, 2))
+	_add_spacer(menu)
+	_add_sound_button(menu)
+	_add_eject_button(menu)
+
+	var pause := _add_panel(&"pause")
+	pause.add_child(UiStyle.label("PAUSED", 4))
+	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_sound_button(pause)
+	_add_eject_button(pause)
+
+	var over := _add_panel(&"over")
+	_over_title = UiStyle.label("", 4, UiStyle.RED)
+	over.add_child(_over_title)
+	_over_stats = UiStyle.label("", 2)
+	over.add_child(_over_stats)
+	_add_action(over, "RESTART", _game.start_run)
+	_add_eject_button(over)
+	_make_banner()
+
+
+func _high(label: Label, down: float) -> void:
+	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	label.offset_top = down
+
+
+func _pop(text: String) -> void:
+	_popup.text = text
+	_popup_left = POPUP_TIME
+
+
+func _on_state_changed(state: TinBoxer.State) -> void:
+	match state:
+		TinBoxer.State.MENU:
+			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
+		TinBoxer.State.OVER:
+			_over_title.text = "NEW BEST" if _game.is_new_best else "KNOCKED OUT"
+			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d WON\nLOST TO %s" % [
+				_game.score(), _console.save.best_of(_game.id), _game.wins, Foes.title(_game.bout.number)]
+	_refresh_panels()
+
+
+func _refresh_panels() -> void:
+	var state := _game.state
+	var is_playing := state == TinBoxer.State.PLAYING
+	_panels[&"menu"].visible = state == TinBoxer.State.MENU
+	_panels[&"over"].visible = state == TinBoxer.State.OVER
+	_panels[&"pause"].visible = _game.paused
+	_readings.visible = is_playing
+	_banner.visible = is_playing and not _game.paused
+	_popup.modulate.a = float(is_playing and not _game.paused)
+	_dim.visible = not is_playing or _game.paused
+	_dim.color = Color(0.06, 0.07, 0.09, 0.4 if state == TinBoxer.State.MENU else 0.72)

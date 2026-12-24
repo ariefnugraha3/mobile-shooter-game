@@ -1,0 +1,77 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://games/tin_castle/TinCastle.gd" id="1"]
+[ext_resource type="Script" path="res://games/tin_castle/CastleField.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/core/Vfx.gd" id="4"]
+[ext_resource type="Script" path="res://games/tin_castle/CastleHud.gd" id="5"]
+[ext_resource type="Script" path="res://games/tin_castle/Rampart.gd" id="6"]
+[ext_resource type="Script" path="res://games/tin_castle/Horde.gd" id="7"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.6, 0.6, 0.6, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.74, 0.8, 0.86, 1)
+ambient_light_energy = 0.6
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.6, 0.6, 0.6, 1)
+fog_light_energy = 1.0
+fog_density = 1.0
+fog_sky_affect = 0.0
+fog_depth_curve = 1.0
+fog_depth_begin = 60.0
+fog_depth_end = 110.0
+
+[node name="TinCastle" type="Node"]
+script = ExtResource("1")
+
+[node name="World3D" type="Node3D" parent="."]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="World3D"]
+unique_name_in_owner = true
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="World3D"]
+unique_name_in_owner = true
+rotation_edit_mode = 0
+rotation = Vector3(-0.95, 0.55, 0)
+light_energy = 1.05
+
+[node name="Camera3D" type="Camera3D" parent="World3D"]
+unique_name_in_owner = true
+keep_aspect = 0
+current = true
+near = 2.0
+far = 130.0
+fov = 30.0
+
+[node name="Field" type="Node3D" parent="World3D"]
+unique_name_in_owner = true
+script = ExtResource("2")
+
+[node name="Rampart" type="Node3D" parent="World3D"]
+unique_name_in_owner = true
+script = ExtResource("6")
+
+[node name="Horde" type="Node3D" parent="World3D"]
+unique_name_in_owner = true
+script = ExtResource("7")
+
+[node name="Vfx" type="Node3D" parent="World3D"]
+unique_name_in_owner = true
+script = ExtResource("4")
+
+[node name="Hud" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CastleHud" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("5")

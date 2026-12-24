@@ -1,0 +1,160 @@
+class_name PinHud
+extends GameHud
+
+const POPUP_TIME := 1.2
+const BALL := [".####.", "######", "######", "######", "######", ".####."]
+
+var _score: Label
+var _place: Label
+var _progress: MeterBar
+var _readings: Control
+var _balls: PipRow
+var _worth: Label
+var _hint: Label
+var _popup: Label
+var _popup_left := 0.0
+var _best: Label
+var _over_title: Label
+var _over_stats: Label
+
+@onready var _game: TinPinball = owner
+
+
+func _ready() -> void:
+	_build_strip()
+	_build_overlay()
+	_game.state_changed.connect(_on_state_changed)
+	_game.pause_changed.connect(func(_paused: bool) -> void: _refresh_panels())
+	_game.announced.connect(func(text: String) -> void: if _game.state == TinPinball.State.PLAYING: _show_banner(text))
+	_game.noted.connect(_pop)
+
+
+func _process(delta: float) -> void:
+	_score.text = "%06d" % _game.score()
+	_place.text = _game.table_name()
+	_progress.set_ratio(float(_game.table().done()) / _game.table().total())
+	_balls.show_lit(_game.balls)
+	_worth.text = "X%s" % String.num(_game.worth(), 2) if _game.number > 0 else ""
+	var text := _game.advice()
+	_hint.visible = text != "" and _popup_left <= 0.0
+	if _hint.text != text:
+		_hint.text = text
+	_popup_left -= delta
+	_popup.visible = _popup_left > 0.0
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	var key: Key = event.physical_keycode
+	if _game.state == TinPinball.State.PLAYING:
+		if key == KEY_ESCAPE or key == KEY_P:
+			_console.press_start()
+	elif key == KEY_ENTER or key == KEY_SPACE:
+		_console.press_start()
+
+
+func _build_strip() -> void:
+	var strip := _make_strip()
+	var left := _column(strip)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_place = UiStyle.label("", 2, UiStyle.INK_DIM)
+	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left.add_child(_place)
+	_progress = MeterBar.new()
+	_progress.custom_minimum_size = Vector2(0, 3)
+	left.add_child(_progress)
+	_score = UiStyle.label("", 2)
+	strip.add_child(_score)
+
+
+# the readings lie on the apron below the flippers
+func _build_overlay() -> void:
+	_make_overlay()
+	_readings = Control.new()
+	_readings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_readings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_readings)
+	_balls = PipRow.new(BALL, TinPinball.BALLS, {"#": UiStyle.INK}, {"#": UiStyle.RECESS})
+	_readings.add_child(_balls)
+	_balls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 7)
+	_worth = UiStyle.label("", 2, UiStyle.AMBER)
+	_worth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_low(_worth, -24.0)
+	_worth.offset_right = -8.0
+	_readings.add_child(_worth)
+
+	_hint = UiStyle.label("", 2, UiStyle.INK)
+	_low(_hint, -44.0)
+	_readings.add_child(_hint)
+	_popup = UiStyle.label("", 2, UiStyle.AMBER)
+	_low(_popup, -44.0)
+	_overlay.add_child(_popup)
+
+	_make_dim()
+	var menu := _add_panel(&"menu")
+	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
+	menu.offset_top = 14.0
+	menu.offset_bottom = -8.0
+	menu.add_theme_constant_override("separation", 7)
+	menu.add_child(UiStyle.label("TIN", 4))
+	menu.add_child(UiStyle.label("PINBALL", 6, UiStyle.AMBER))
+	_best = UiStyle.label("", 2, UiStyle.INK_DIM)
+	menu.add_child(_best)
+	_add_action(menu, "START", _game.start_run)
+	var hint := "KNOCK DOWN ALL TOYS\nTHEN UP THE HATCH"
+	if not OS.has_feature("mobile"):
+		hint = "A AND D FLIPPERS\nHOLD SPACE TO PULL"
+	menu.add_child(UiStyle.label(hint, 2))
+	_add_spacer(menu)
+	_add_sound_button(menu)
+	_add_eject_button(menu)
+
+	var pause := _add_panel(&"pause")
+	pause.add_child(UiStyle.label("PAUSED", 4))
+	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_sound_button(pause)
+	_add_eject_button(pause)
+
+	var over := _add_panel(&"over")
+	_over_title = UiStyle.label("", 4, UiStyle.RED)
+	over.add_child(_over_title)
+	_over_stats = UiStyle.label("", 2)
+	over.add_child(_over_stats)
+	_add_action(over, "RESTART", _game.start_run)
+	_add_eject_button(over)
+	_make_banner()
+
+
+func _low(label: Label, up: float) -> void:
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = up
+
+
+func _pop(text: String) -> void:
+	_popup.text = text
+	_popup_left = POPUP_TIME
+
+
+func _on_state_changed(state: TinPinball.State) -> void:
+	match state:
+		TinPinball.State.MENU:
+			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
+		TinPinball.State.OVER:
+			_over_title.text = "NEW BEST" if _game.is_new_best else "NO BALLS"
+			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d TABLES CLIMBED\n%d TOYS DOWN" % [
+				_game.score(), _console.save.best_of(_game.id), _game.number, _game.toys]
+	_refresh_panels()
+
+
+func _refresh_panels() -> void:
+	var state := _game.state
+	var is_playing := state == TinPinball.State.PLAYING
+	_panels[&"menu"].visible = state == TinPinball.State.MENU
+	_panels[&"over"].visible = state == TinPinball.State.OVER
+	_panels[&"pause"].visible = _game.paused
+	_readings.visible = is_playing
+	_banner.visible = is_playing and not _game.paused
+	_popup.modulate.a = float(is_playing and not _game.paused)
+	_dim.visible = not is_playing or _game.paused
+	_dim.color = Color(0.06, 0.07, 0.09, 0.4 if state == TinPinball.State.MENU else 0.72)

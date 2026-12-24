@@ -1,0 +1,175 @@
+class_name MarbleHud
+extends GameHud
+
+const POPUP_TIME := 1.2
+
+var _score: Label
+var _place: Label
+var _progress: MeterBar
+var _curtain: ColorRect
+var _readings: Control
+var _time: Label
+var _row: Label
+var _hint: Label
+var _popup: Label
+var _popup_left := 0.0
+var _best: Label
+var _over_title: Label
+var _over_stats: Label
+
+@onready var _game: TinMarble = owner
+
+
+func _ready() -> void:
+	_build_strip()
+	_build_overlay()
+	_game.state_changed.connect(_on_state_changed)
+	_game.pause_changed.connect(func(_paused: bool) -> void: _refresh_panels())
+	_game.announced.connect(func(text: String) -> void: if _game.state == TinMarble.State.PLAYING: _show_banner(text))
+	_game.noted.connect(_pop)
+
+
+func _process(delta: float) -> void:
+	_curtain.visible = _game.is_curtain_down()
+	_score.text = "%06d" % _game.score()
+	_place.text = _game.way.place_name()
+	_progress.set_ratio(_game.gate_progress())
+	_time.text = "%d" % ceili(_game.clock.left)
+	_time.add_theme_color_override("font_color", UiStyle.RED if _game.clock.left < TinMarble.LOW else UiStyle.AMBER)
+	var count := _game.marble.tail.size()
+	_row.visible = count > 0
+	_row.text = "ROW %d" % count
+	var text := _game.advice()
+	_hint.visible = text != "" and _popup_left <= 0.0
+	if _hint.text != text:
+		_hint.text = text
+	_popup_left -= delta
+	_popup.visible = _popup_left > 0.0
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	var key: Key = event.physical_keycode
+	if _game.state == TinMarble.State.PLAYING:
+		if key == KEY_ESCAPE or key == KEY_P:
+			_console.press_start()
+	elif key == KEY_ENTER or key == KEY_SPACE:
+		_console.press_start()
+
+
+func _build_strip() -> void:
+	var strip := _make_strip()
+	var left := _column(strip)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_place = UiStyle.label("", 2, UiStyle.INK_DIM)
+	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left.add_child(_place)
+	_progress = MeterBar.new()
+	_progress.custom_minimum_size = Vector2(0, 3)
+	left.add_child(_progress)
+	_score = UiStyle.label("", 2)
+	strip.add_child(_score)
+
+
+func _build_overlay() -> void:
+	_make_overlay()
+	_curtain = ColorRect.new()
+	_curtain.color = UiStyle.BEZEL
+	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_curtain)
+	_readings = Control.new()
+	_readings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_readings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_readings)
+	# in the corner, the way runs up the middle
+	var clock := _column(_readings)
+	clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	clock.offset_left = 8.0
+	clock.offset_top = 6.0
+	_time = UiStyle.label("", 4, UiStyle.AMBER)
+	for label: Label in [UiStyle.label("TIME", 1), _time]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		clock.add_child(label)
+	_row = UiStyle.label("", 2, UiStyle.INK)
+	_row.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_row.offset_left = 8.0
+	_row.offset_top = -22.0
+	_readings.add_child(_row)
+
+	_hint = UiStyle.label("", 2, UiStyle.INK)
+	_low(_hint, -44.0)
+	_readings.add_child(_hint)
+	_popup = UiStyle.label("", 2, UiStyle.INK)
+	_low(_popup, -44.0)
+	_overlay.add_child(_popup)
+
+	_make_dim()
+	var menu := _add_panel(&"menu")
+	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
+	menu.offset_top = 14.0
+	menu.offset_bottom = -8.0
+	menu.add_theme_constant_override("separation", 7)
+	menu.add_child(UiStyle.label("TIN", 4))
+	menu.add_child(UiStyle.label("MARBLE", 6, UiStyle.AMBER))
+	_best = UiStyle.label("", 2, UiStyle.INK_DIM)
+	menu.add_child(_best)
+	_add_action(menu, "START", _game.start_run)
+	var hint := "LEAD THE LITTLE ONES\nTO THE BELL"
+	if not OS.has_feature("mobile"):
+		hint = "SWIPE THE BALL\nOR ARROW KEYS"
+	menu.add_child(UiStyle.label(hint, 2))
+	_add_spacer(menu)
+	_add_sound_button(menu)
+	_add_eject_button(menu)
+
+	var pause := _add_panel(&"pause")
+	pause.add_child(UiStyle.label("PAUSED", 4))
+	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_sound_button(pause)
+	_add_eject_button(pause)
+
+	var over := _add_panel(&"over")
+	_over_title = UiStyle.label("", 4, UiStyle.RED)
+	over.add_child(_over_title)
+	_over_stats = UiStyle.label("", 2)
+	over.add_child(_over_stats)
+	_add_action(over, "RESTART", _game.start_run)
+	_add_eject_button(over)
+	_make_banner()
+
+
+func _low(label: Label, up: float) -> void:
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = up
+
+
+func _pop(text: String) -> void:
+	_popup.text = text
+	_popup_left = POPUP_TIME
+
+
+func _on_state_changed(state: TinMarble.State) -> void:
+	match state:
+		TinMarble.State.MENU:
+			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
+		TinMarble.State.OVER:
+			_over_title.text = "NEW BEST" if _game.is_new_best else "TIME UP"
+			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d GATES\n%d LITTLE ONES HOME" % [
+				_game.score(), _console.save.best_of(_game.id), _game.leg, _game.brought]
+	_refresh_panels()
+
+
+func _refresh_panels() -> void:
+	var state := _game.state
+	var is_playing := state == TinMarble.State.PLAYING
+	_panels[&"menu"].visible = state == TinMarble.State.MENU
+	_panels[&"over"].visible = state == TinMarble.State.OVER
+	_panels[&"pause"].visible = _game.paused
+	_readings.visible = is_playing
+	_banner.visible = is_playing and not _game.paused
+	_popup.modulate.a = float(is_playing and not _game.paused)
+	_dim.visible = not is_playing or _game.paused
+	_dim.color = Color(0.06, 0.07, 0.09, 0.4 if state == TinMarble.State.MENU else 0.72)

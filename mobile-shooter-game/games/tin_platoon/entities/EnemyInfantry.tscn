@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://games/tin_platoon/EnemyAI.gd" id="1"]
+[ext_resource type="PackedScene" path="res://games/tin_platoon/entities/InfantryRig.tscn" id="2"]
+
+[sub_resource type="SphereShape3D" id="hurt"]
+resource_local_to_scene = true
+radius = 0.42
+
+[node name="EnemyInfantry" type="Area3D"]
+script = ExtResource("1")
+
+[node name="Hurtbox" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("hurt")
+
+[node name="Rig" parent="." instance=ExtResource("2")]
+
+[node name="TelegraphIndicator" type="Node3D" parent="."]
+visible = false
+
+[node name="Laser" type="MeshInstance3D" parent="TelegraphIndicator"]
+
+[node name="Glow" type="MeshInstance3D" parent="TelegraphIndicator"]
