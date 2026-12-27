@@ -25,8 +25,9 @@ class LaneMark extends Control:
 	var kind := 0
 	var color := Color.WHITE:
 		set(v):
-			color = v
-			queue_redraw()
+			if color != v:
+				color = v
+				queue_redraw()
 
 	func _init(lane: int) -> void:
 		kind = lane
@@ -82,11 +83,17 @@ func _init() -> void:
 
 func _process(_delta: float) -> void:
 	for i in 3:
-		if touch_index < 0 and KEYS[i].any(func(key: Key) -> bool: return Input.is_physical_key_pressed(key)):
+		var key_down := _is_lane_key_down(i)
+		if touch_index < 0 and key_down:
 			_go(i - 1)
-	for i in 3:
-		_buttons[i].hold(PadButton.KEYBOARD, (touch_index >= 0 and place == i - 1)
-				or KEYS[i].any(func(key: Key) -> bool: return Input.is_physical_key_pressed(key)))
+		_buttons[i].hold(PadButton.KEYBOARD, (touch_index >= 0 and place == i - 1) or key_down)
+
+
+static func _is_lane_key_down(lane: int) -> bool:
+	for key: Key in KEYS[lane]:
+		if Input.is_physical_key_pressed(key):
+			return true
+	return false
 
 
 func paint(shell: Color, grip: Color) -> void:

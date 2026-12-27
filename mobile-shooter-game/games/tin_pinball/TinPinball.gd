@@ -194,6 +194,7 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	_run_difficulty = difficulty
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -209,11 +210,18 @@ func set_paused(value: bool) -> void:
 	pause_changed.emit(value)
 
 
+func max_balls() -> int:
+	return int(Difficulty.pick(_run_difficulty, 4, BALLS, 2))
+
+
+var _run_difficulty: Difficulty.Level = Difficulty.DEFAULT
+
+
 func _begin() -> void:
 	if phase == Phase.CLIMBING:
 		_arrive()
 	points = 0
-	balls = BALLS
+	balls = max_balls()
 	toys = 0
 	elapsed = 0.0
 	is_new_best = false
@@ -235,6 +243,7 @@ func _begin() -> void:
 func _lay(ahead: int) -> void:
 	var spot := _spot + ahead
 	var next := _runs[spot % VIEWS]
+	next.apply_difficulty(_run_difficulty)
 	next.setup(number + ahead, _first)
 	var view := _views[spot % VIEWS]
 	view.set_up(next.table)
@@ -281,7 +290,7 @@ func _roll(delta: float, left: bool, right: bool, pulled: float, is_pulling: boo
 			run().launch(pull)
 			_launches += 1
 			pull = 0.0
-			safe_left = maxf(SAFE.x - SAFE.y * number, SAFE.z)
+			safe_left = maxf(SAFE.x - SAFE.y * number, SAFE.z) * float(Difficulty.pick(_run_difficulty, 1.5, 1.0, 0.55))
 	else:
 		pull = 0.0
 		if not run().in_lane:
@@ -351,7 +360,7 @@ func _arrive() -> void:
 	run().reload()
 	_waited = 0.0
 	announced.emit(table_name())
-	if number % TABLES_PER_BALL == 0 and balls < BALLS:
+	if number % int(Difficulty.pick(_run_difficulty, 1, TABLES_PER_BALL, 3)) == 0 and balls < max_balls():
 		balls += 1
 		_sound(&"upgrade")
 		noted.emit("+1 BALL")

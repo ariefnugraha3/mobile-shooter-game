@@ -69,6 +69,8 @@ script = ExtResource("psx")
 [node name="SubViewport" type="SubViewport" parent="SafeArea/Rows/ScreenBezel/Screen/SubViewportContainer"]
 unique_name_in_owner = true
 own_world_3d = true
+msaa_3d = 0
+screen_space_aa = 0
 size = Vector2i(660, 660)
 render_target_update_mode = 4
 

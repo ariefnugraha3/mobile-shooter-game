@@ -12,9 +12,20 @@ var _panels: Dictionary = {}
 var _banner: Label
 var _banner_tween: Tween
 var _sound_buttons: Array[TapButton] = []
+var _diff_label: Label
 
 @onready var _console: Console = (owner as Cartridge).console
 @onready var _hud: Control = %Hud
+
+
+static func set_label(label: Label, text: String) -> void:
+	if label.text != text:
+		label.text = text
+
+
+static func set_label_color(label: Label, color: Color) -> void:
+	if not label.has_theme_color_override("font_color") or label.get_theme_color("font_color") != color:
+		label.add_theme_color_override("font_color", color)
 
 
 func _make_strip() -> HBoxContainer:
@@ -89,6 +100,11 @@ func _add_panel(id: StringName) -> VBoxContainer:
 	panel.visible = false
 	_overlay.add_child(panel)
 	_panels[id] = panel
+	if id == &"pause":
+		_diff_label = UiStyle.label("", 2, UiStyle.AMBER)
+		panel.add_child(_diff_label)
+		panel.visibility_changed.connect(_refresh_difficulty)
+		_refresh_difficulty()
 	return panel
 
 
@@ -106,7 +122,10 @@ func _add_action(panel: BoxContainer, text: String, action: Callable) -> TapButt
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.custom_minimum_size = Vector2(150, 38)
 	button.touch_margin = 4.0
-	button.tapped.connect(_console.begin.bind(action))
+	if text == "START" or text == "RESTART":
+		button.tapped.connect(_console.begin_with_difficulty.bind(action))
+	else:
+		button.tapped.connect(_console.begin.bind(action))
 	panel.add_child(button)
 	if not _console.may_play((owner as Cartridge).id):
 		button.text = Loc.t(&"unlock")
@@ -173,3 +192,11 @@ func _toggle_sound() -> void:
 func _refresh_sound() -> void:
 	for button in _sound_buttons:
 		button.text = Loc.t(&"sound_off") if _console.save.muted else Loc.t(&"sound_on")
+
+
+func _refresh_difficulty() -> void:
+	if _diff_label == null:
+		return
+	var level := (owner as Cartridge).difficulty
+	_diff_label.text = Loc.t(&"diff_badge_fmt") % Difficulty.label(level)
+	_diff_label.add_theme_color_override("font_color", Difficulty.color(level))

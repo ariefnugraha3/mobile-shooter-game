@@ -31,7 +31,7 @@ func think(traffic: Traffic, delta: float) -> void:
 		_seen[cut] -= delta
 		for turn: Array in traffic.turns_ahead(cut):
 			turns.append([turn[2] / cut.speed, turn[0], turn[1], cut])
-	turns.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	turns.sort_custom(_cmp_turn_asc)
 	for turn: Array in turns:
 		if busy.has(turn[1]):
 			continue
@@ -47,3 +47,7 @@ func think(traffic: Traffic, delta: float) -> void:
 	wanted[i] = 1 - wanted[i]
 	if _seen.size() > 60:
 		_seen.clear()
+
+
+static func _cmp_turn_asc(a: Array, b: Array) -> bool:
+	return a[0] < b[0]

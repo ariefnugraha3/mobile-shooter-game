@@ -134,4 +134,4 @@ func _build_air() -> void:
 	super()
 	_air.position = Vector3(-MIDDLE + 14.0, 3.0, 0)
 	_air.emission_box_extents = Vector3(6.0, 3.0, 9.0)
-	_air.amount = 80
+	_air.amount = maxi(12, roundi(80 * GraphicsQuality.active_particle_scale()))

@@ -47,6 +47,7 @@ func _process(delta: float) -> void:
 			_next.stamp = _game.port
 		TinCargo.Phase.LOST:
 			_left.text = ""
+	_buoys.total = _game.max_buoys()
 	_buoys.count = _game.buoys
 	_blink = fposmod(_blink + delta * 4.0, 1.0)
 	_gauge.show_tilt(_game.tilt, _game.danger() > 0.0 and _blink < 0.6)

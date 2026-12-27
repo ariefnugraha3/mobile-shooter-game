@@ -16,6 +16,9 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_streak := -1
+var _last_times := -1
 
 @onready var _game: TinTrapeze = owner
 
@@ -30,18 +33,24 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.street.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.street.place_name())
 	var ratio := _game.act.cheer
 	_health.set_ratio(ratio)
-	_cheer.add_theme_color_override("font_color", UiStyle.RED if ratio < 0.3 else UiStyle.INK)
+	set_label_color(_cheer, UiStyle.RED if ratio < 0.3 else UiStyle.INK)
 	_progress.set_ratio(float(_game.act.catches % TinTrapeze.CATCHES_PER_PLACE) / TinTrapeze.CATCHES_PER_PLACE)
 	_streak.visible = _game.act.streak > 0
-	_streak.text = "%d  X%d" % [_game.act.streak, _game.act.times()]
+	var times := _game.act.times()
+	if _game.act.streak != _last_streak or times != _last_times:
+		_last_streak = _game.act.streak
+		_last_times = times
+		_streak.text = "%d  X%d" % [_game.act.streak, times]
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 
@@ -113,9 +122,9 @@ func _build_overlay() -> void:
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
 	_add_guide_button(menu)
-	var hint := "HOLD ON, SLIDE TO SWING\nLET GO TO FLY"
+	var hint := "TAP JUMP ON GREEN ARC\nTAP GRAB TO CATCH"
 	if not OS.has_feature("mobile"):
-		hint = "HOLD SPACE, ARROWS SWING\nLET GO TO FLY"
+		hint = "SPACE ON GREEN: JUMP\nSPACE IN AIR: GRAB"
 	menu.add_child(UiStyle.label(hint, 2))
 	_add_spacer(menu)
 	_add_menu_footer(menu)

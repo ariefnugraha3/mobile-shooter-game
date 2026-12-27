@@ -25,6 +25,8 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_times := -1
 
 @onready var _game: TinRocket = owner
 
@@ -35,13 +37,52 @@ class Dials extends Control:
 	const YELLOW := Color("c89a3a")
 	const GREEN := Color("5aa858")
 	const ASLEEP := Color("34363e")
+	const ZONES := [
+		[0.0, 1.0, RED],
+		[0.5 - Cockpit.RED, 0.5 + Cockpit.RED, YELLOW],
+		[0.5 - Cockpit.GREEN, 0.5 + Cockpit.GREEN, GREEN],
+	]
+	const INKS_AWAKE := {"#": UiStyle.INK, "o": UiStyle.AMBER}
+	const INKS_ASLEEP := {"#": UiStyle.EDGE, "o": UiStyle.EDGE}
 
 	var cockpit: Cockpit
 	var is_live := false
+	var _blink_on := false
+	var _was_live := false
+	var _last_q: Array[int] = [-1, -1, -1, -1, -1]
+	var _needle_bg := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+	var _needle_fg := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+
+	func sync(paused: bool) -> void:
+		if not is_visible_in_tree() or cockpit == null:
+			return
+		var dirty := is_live != _was_live
+		var has_bad := false
+		for i in Cockpit.COUNT:
+			var one := cockpit.gauges[i]
+			var awake := one.is_awake and is_live
+			var bad := awake and (cockpit.is_red(i) or one.knock >= 0.0)
+			if bad:
+				has_bad = true
+			var q := (int(awake) << 12) | (int(bad) << 11) | roundi(clampf(one.value, 0.0, 1.0) * 100.0)
+			if q != _last_q[i]:
+				_last_q[i] = q
+				dirty = true
+		if has_bad and not paused:
+			var next_blink := fmod(Time.get_ticks_msec() * 0.001, 0.3) < 0.17
+			if next_blink != _blink_on:
+				_blink_on = next_blink
+				dirty = true
+		elif _blink_on:
+			_blink_on = false
+			dirty = true
+		if dirty:
+			_was_live = is_live
+			queue_redraw()
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), UiStyle.BEZEL)
-		var is_on := fmod(Time.get_ticks_msec() * 0.001, 0.3) < 0.17
+		var is_on := _blink_on
 		for i in Cockpit.COUNT:
 			var one := cockpit.gauges[i]
 			var wide := size.x / Cockpit.COUNT
@@ -51,14 +92,17 @@ class Dials extends Control:
 			draw_rect(tile, RED.darkened(0.35) if is_bad and is_on else UiStyle.RECESS)
 			var radius := minf(tile.size.x * 0.5 - 2.0, size.y - 9.0)
 			var center := Vector2(roundf(tile.get_center().x), size.y - 5.0)
-			for zone: Array in [[0.0, 1.0, RED], [0.5 - Cockpit.RED, 0.5 + Cockpit.RED, YELLOW], [0.5 - Cockpit.GREEN, 0.5 + Cockpit.GREEN, GREEN]]:
+			for zone: Array in ZONES:
 				draw_arc(center, radius - 3.0, PI + PI * zone[0], PI + PI * zone[1], 20, zone[2] if is_awake else ASLEEP, 6.0)
-			var inks := {"#": UiStyle.INK, "o": UiStyle.AMBER} if is_awake else {"#": UiStyle.EDGE, "o": UiStyle.EDGE}
-			PipRow.stamp(self, ICONS[i], center + Vector2(-7.0, -13.0), 2.0, inks)
+			PipRow.stamp(self, ICONS[i], center + Vector2(-7.0, -13.0), 2.0, INKS_AWAKE if is_awake else INKS_ASLEEP)
 			if is_awake:
 				var way := Vector2.from_angle(PI + PI * one.value)
-				draw_polyline([center + way * (radius * 0.5), center + way * (radius + 1.0)], UiStyle.BEZEL, 5.0)
-				draw_polyline([center + way * (radius * 0.52), center + way * radius], UiStyle.INK, 2.0)
+				_needle_bg[0] = center + way * (radius * 0.5)
+				_needle_bg[1] = center + way * (radius + 1.0)
+				_needle_fg[0] = center + way * (radius * 0.52)
+				_needle_fg[1] = center + way * radius
+				draw_polyline(_needle_bg, UiStyle.BEZEL, 5.0)
+				draw_polyline(_needle_fg, UiStyle.INK, 2.0)
 
 
 func _ready() -> void:
@@ -71,19 +115,24 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.heavens.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.heavens.place_name())
 	_progress.set_ratio(_game.progress())
 	_hull.fill = UiStyle.AMBER if _game.cockpit.hull > 0.35 else UiStyle.RED
 	_hull.set_ratio(_game.cockpit.hull)
-	_streak.visible = _game.cockpit.times() > 1
-	_streak.text = "X%d" % _game.cockpit.times()
+	var times := _game.cockpit.times()
+	_streak.visible = times > 1
+	if times != _last_times:
+		_last_times = times
+		_streak.text = "X%d" % times
 	_dials.is_live = _game.phase == TinRocket.Phase.CLIMBING
-	_dials.queue_redraw()
+	_dials.sync(_game.paused)
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 

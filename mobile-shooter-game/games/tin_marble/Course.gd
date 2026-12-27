@@ -188,6 +188,15 @@ func slab_at(x: float, s: float, y: float, grace := 0.0) -> Slab:
 	return best
 
 
+var rims_until := RIMS_UNTIL
+var hazard_scale := 1.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	rims_until = int(Difficulty.pick(level, 4, RIMS_UNTIL, 1))
+	hazard_scale = float(Difficulty.pick(level, 0.75, 1.0, 1.3))
+
+
 static func half_for(leg: int) -> float:
 	return lerpf(HALF.y, HALF.x, exp(-leg / EASE_LEGS))
 
@@ -259,11 +268,11 @@ func _lay(piece: Piece, leg: int) -> void:
 			var slab := _floor(7.0, half + 0.1)
 			var beater := Beater.new()
 			beater.reach = half + 1.5
-			beater.pace = lerpf(1.7, 3.0, hard) * randf_range(0.9, 1.1)
+			beater.pace = lerpf(1.7, 3.0, hard) * hazard_scale * randf_range(0.9, 1.1)
 			_beat(beater, slab, 0.6)
 		Piece.TILT:
 			var slab := _floor(randf_range(5.5, 7.5), half + 0.2)
-			slab.tilt = (1.0 if randf() < 0.5 else -1.0) * lerpf(0.09, 0.22, hard)
+			slab.tilt = (1.0 if randf() < 0.5 else -1.0) * lerpf(0.09, 0.22, hard) * hazard_scale
 			slab.has_rims = false
 			_strew(slab, leg)
 			_floor(2.5, half)
@@ -274,7 +283,7 @@ func _lay(piece: Piece, leg: int) -> void:
 			mover.kind = Kind.MOVER
 			mover._rest = mover.x
 			mover.swing = lerpf(1.5, 2.6, hard)
-			mover.pace = lerpf(1.1, 1.9, hard)
+			mover.pace = lerpf(1.1, 1.9, hard) * hazard_scale
 			mover.phase = randf() * TAU
 			mover.has_rims = false
 			line.pop_back()
@@ -293,7 +302,7 @@ func _lay(piece: Piece, leg: int) -> void:
 			beater.kind = Beat.SPINNER
 			beater.reach = 2.3
 			beater.thick = 0.2
-			beater.pace = lerpf(0.9, 1.7, hard) * (1.0 if randf() < 0.5 else -1.0)
+			beater.pace = lerpf(0.9, 1.7, hard) * hazard_scale * (1.0 if randf() < 0.5 else -1.0)
 			_beat(beater, slab, 0.5)
 			_strew(slab, leg)
 
@@ -308,7 +317,7 @@ func _floor(length: float, half: float, rise := 0.0, x := INF) -> Slab:
 	slab.half = half
 	slab.low = _y
 	slab.high = _y + rise
-	slab.has_rims = _legs < RIMS_UNTIL
+	slab.has_rims = _legs < rims_until
 	slab.enter = _x
 	slab.leave = _x
 	slab.door = half_for(_legs)

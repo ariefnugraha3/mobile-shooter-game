@@ -63,6 +63,13 @@ var leg := 1
 var wind := 0.0
 var gust := 0.0
 var is_falling := false
+var burn_scale := 1.0
+var gain_scale := 1.0
+var bump_cost := BUMP_COST
+var wind_from := WIND_FROM
+var wind_scale := 1.0
+var calm_scale := 1.0
+var board_time := BOARD_TIME
 
 var _swing_speed := Vector2.ZERO
 var _busy := 0.0
@@ -70,6 +77,18 @@ var _visit := 0
 var _bump_rest := 0.0
 var _gust_left := 0.0
 var _calm_left := 5.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	burn_scale = float(Difficulty.pick(level, 0.8, 1.0, 1.2))
+	gain_scale = float(Difficulty.pick(level, 1.22, 1.0, 0.85))
+	bump_cost = float(Difficulty.pick(level, 4.0, BUMP_COST, 9.0))
+	wind_from = int(Difficulty.pick(level, 4, WIND_FROM, 1))
+	wind_scale = float(Difficulty.pick(level, 0.7, 1.0, 1.2))
+	calm_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.75))
+	board_time = float(Difficulty.pick(level, 0.38, BOARD_TIME, 0.62))
+	town.flood_scale = float(Difficulty.pick(level, 0.72, 1.0, 1.35))
+	town.current_scale = float(Difficulty.pick(level, 0.75, 1.0, 1.3))
 
 
 func reset(from: float) -> void:
@@ -146,7 +165,7 @@ func step(delta: float, stick: Vector2, lever: int) -> void:
 		_busy = maxf(_busy - delta, 0.0)
 		_deliver()
 		_fetch(delta)
-		fuel = maxf(fuel - (BURN + BURN_NOTCH * lever) * delta, 0.0)
+		fuel = maxf(fuel - (BURN + BURN_NOTCH * lever) * burn_scale * delta, 0.0)
 
 
 # the roof or barge the ladder reaches, null over open water
@@ -185,12 +204,12 @@ func _blow(delta: float) -> void:
 		_gust_left -= delta
 		if _gust_left <= 0.0:
 			gust = 0.0
-			_calm_left = randf_range(3.0, 6.5)
-	elif leg > WIND_FROM:
+			_calm_left = randf_range(3.0, 6.5) * calm_scale
+	elif leg > wind_from:
 		_calm_left -= delta
 		if _calm_left <= 0.0:
 			_gust_left = randf_range(2.0, 3.5)
-			gust = minf(0.8 + WIND_MORE * (leg - WIND_FROM), WIND_MOST) * (1.0 if randf() < 0.5 else -1.0)
+			gust = minf((0.8 + WIND_MORE * (leg - wind_from)) * wind_scale, minf(WIND_MOST * wind_scale, 4.5)) * (1.0 if randf() < 0.5 else -1.0)
 	# it builds up, so that there is time to lean against it
 	wind = move_toward(wind, gust, delta * 2.6)
 
@@ -233,7 +252,7 @@ func _bump(force: float, is_water: bool) -> void:
 	if _bump_rest > 0.0 or is_falling:
 		return
 	_bump_rest = BUMP_REST
-	fuel = maxf(fuel - BUMP_COST * clampf(force / 3.0, 0.6, 1.5), 0.0)
+	fuel = maxf(fuel - bump_cost * clampf(force / 3.0, 0.6, 1.5), 0.0)
 	bumped.emit(force, is_water)
 	if not riders.is_empty():
 		_busy = BUMP_REST
@@ -266,7 +285,7 @@ func _deliver() -> void:
 	person.block = below
 	person.x = clampf(person.x, below.x - below.half.x + 0.4, below.x + below.half.x - 0.4)
 	person.s = clampf(person.s, below.s - below.half.y + 0.4, below.s + below.half.y - 0.4)
-	fuel = minf(fuel + gain(saved), TANK)
+	fuel = minf(fuel + gain(saved) * gain_scale, TANK)
 	saved += 1
 	_visit += 1
 	delivered.emit(person, _visit)
@@ -295,7 +314,7 @@ func _fetch(delta: float) -> void:
 			person.x = paddled.x
 			person.s = paddled.y
 		if riders.size() < SEATS and _busy <= 0.0 and away.length() < GRAB + 0.1 and reaches(person.y):
-			_busy = BOARD_TIME
+			_busy = board_time
 			person.mode = RoofTown.Mode.HANGING
 			person.since = 0.0
 			person.rung = riders.size()

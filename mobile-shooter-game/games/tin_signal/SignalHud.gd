@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 	_progress.set_ratio(float(_game.trains_here) / _game.trains_needed())
 	_next.show_cut(_game.traffic.coming)
 	_next_label.visible = _game.traffic.coming != null
-	_lamps.show_lamps(_game.lamps)
+	_lamps.show_lamps(_game.lamps, _game.max_lamps())
 	_worth.text = "X%s" % String.num(_game.worth(), 2) if _game.streak > 0 else ""
 	_show_hint()
 	_popup_left -= delta
@@ -169,7 +169,7 @@ func _on_state_changed(state: TinSignal.State) -> void:
 			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
 		TinSignal.State.OVER:
 			_over_title.text = "NEW BEST" if _game.is_new_best else "LAMPS OUT"
-			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d TRAINS\n%d WAGONS\n%d YARDS CLEARED" % [
+			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d TRAINS\n%d WAGONS\n%d DEPOTS CLEARED" % [
 				_game.score(), _console.save.best_of(_game.id), _game.trains, _game.home, _game.yards]
 	_refresh_panels()
 

@@ -19,8 +19,9 @@ class FistMark extends Control:
 	var side := 1.0
 	var color := Color.WHITE:
 		set(value):
-			color = value
-			queue_redraw()
+			if color != value:
+				color = value
+				queue_redraw()
 
 	func _init(which: float) -> void:
 		side = which
@@ -29,8 +30,8 @@ class FistMark extends Control:
 
 	func _draw() -> void:
 		var middle := size * 0.5 + Vector2(-side * 3.0, 0)
-		draw_circle(middle + Vector2(0, -9), 25.0, color)
-		draw_circle(middle + Vector2(side * 24.0, 0), 11.0, color)
+		draw_circle(middle + Vector2(0, -9), 25.0, color, true, -1.0, true)
+		draw_circle(middle + Vector2(side * 24.0, 0), 11.0, color, true, -1.0, true)
 		draw_rect(Rect2(middle + Vector2(-19, -4), Vector2(38, 20)), color)
 		draw_rect(Rect2(middle + Vector2(-19, 21), Vector2(38, 11)), color)
 

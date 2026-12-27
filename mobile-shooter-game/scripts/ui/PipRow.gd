@@ -22,9 +22,16 @@ func _init(icon: Array, count: int, inks: Dictionary, spent: Dictionary) -> void
 	custom_minimum_size = Vector2(_step() * count, (icon.size() + 1) * DOT)
 
 
-func show_lit(lit: int) -> void:
+func show_lit(lit: int, total := -1) -> void:
+	var changed := false
+	if total > 0 and total != _count:
+		_count = total
+		custom_minimum_size = Vector2(_step() * _count, (_icon.size() + 1) * DOT)
+		changed = true
 	if lit != _lit:
 		_lit = lit
+		changed = true
+	if changed:
 		queue_redraw()
 
 

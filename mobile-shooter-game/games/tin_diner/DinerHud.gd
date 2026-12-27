@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
 	_score.text = "%06d" % _game.score()
 	_place.text = _game.street.place_name()
 	_progress.set_ratio(float(_game.here) / TinDiner.GUESTS_PER_PLACE)
-	_stars.show_lit(_game.stars)
+	_stars.show_lit(_game.stars, _game.max_stars())
 	_worth.text = "X%s" % String.num(_game.worth(), 1) if _game.streak > 0 else ""
 	# the tickets hang as low as the guests allow, the awning fills what is left above
 	var tall := maxf(_game.heads_at() - GameHud.STRIP_HEIGHT - Ticket.LONGEST, 0.0)

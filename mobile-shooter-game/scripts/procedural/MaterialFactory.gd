@@ -52,9 +52,19 @@ static func unshaded(color: Color) -> StandardMaterial3D:
 	return _cache[key]
 
 
+static func unshaded_backdrop() -> StandardMaterial3D:
+	if not _cache.has("unshaded_backdrop"):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.disable_fog = true
+		_cache["unshaded_backdrop"] = mat
+	return _cache["unshaded_backdrop"]
+
+
 # one of each shader a mesh can need, for drawing them ahead of time
 static func all_kinds() -> Array[Material]:
-	return [lit(), unshaded_vertex(), unshaded(Color.WHITE), unshaded(Color(1, 1, 1, 0.5))]
+	return [lit(), unshaded_vertex(), unshaded_backdrop(), unshaded(Color.WHITE), unshaded(Color(1, 1, 1, 0.5))]
 
 
 # one instance per control, the uniforms differ

@@ -52,8 +52,9 @@ class ArrowMark extends Control:
 	var dir := Vector2.UP
 	var color := Color.WHITE:
 		set(v):
-			color = v
-			queue_redraw()
+			if color != v:
+				color = v
+				queue_redraw()
 
 	func _init(way: Vector2) -> void:
 		dir = way
@@ -78,8 +79,8 @@ class Meter extends Control:
 		var r := size.x * 0.5
 		# recessed rounded vertical track
 		draw_rect(Rect2(0.0, r, size.x, size.y - r * 2.0), Color("14161c"))
-		draw_circle(Vector2(r, r), r, Color("14161c"))
-		draw_circle(Vector2(r, size.y - r), r, Color("14161c"))
+		draw_circle(Vector2(r, r), r, Color("14161c"), true, -1.0, true)
+		draw_circle(Vector2(r, size.y - r), r, Color("14161c"), true, -1.0, true)
 		if owner_lever == null:
 			return
 		var ratio := clampf(owner_lever._shown, 0.0, 1.0)

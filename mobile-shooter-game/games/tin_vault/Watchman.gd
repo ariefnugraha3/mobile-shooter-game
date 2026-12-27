@@ -25,6 +25,10 @@ var is_open := true
 # whether he has already seen the mouse on this round
 var has_seen := false
 var rest := 6.0
+var rest_scale := 1.0
+var pace_scale := 1.0
+var trick_from := TRICK_FROM
+var trick_chance := TRICK_CHANCE
 
 var _stand := 0.0
 # where he stops or turns, INF for a plain round
@@ -33,9 +37,16 @@ var _is_turning := false
 var _is_staying := false
 
 
+func apply_difficulty(level: Difficulty.Level) -> void:
+	rest_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.78))
+	pace_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.18))
+	trick_from = int(Difficulty.pick(level, 5, TRICK_FROM, 1))
+	trick_chance = float(Difficulty.pick(level, 0.25, TRICK_CHANCE, 0.65))
+
+
 func reset() -> void:
 	mode = Mode.AWAY
-	rest = REST.x
+	rest = REST.x * rest_scale
 	x = -EDGE
 	has_seen = false
 	_is_staying = false
@@ -58,7 +69,7 @@ func step(delta: float, after: int) -> void:
 				_stand = INF if _is_staying else randf_range(0.5, 1.1)
 			elif absf(x) > EDGE and signf(x) == way:
 				mode = Mode.AWAY
-				rest = lerpf(REST.y, REST.x, exp(-after / EASE_SAFES)) * randf_range(0.7, 1.3)
+				rest = lerpf(REST.y, REST.x, exp(-after / EASE_SAFES)) * rest_scale * randf_range(0.7, 1.3)
 		Mode.STANDING:
 			_stand -= delta
 			if _stand <= 0.0:
@@ -100,9 +111,9 @@ func _set_out(after: int) -> void:
 	way = 1.0 if randi() % 2 else -1.0
 	x = -way * EDGE
 	has_seen = false
-	pace = lerpf(PACE.y, PACE.x, exp(-after / EASE_SAFES)) * randf_range(0.88, 1.12)
+	pace = lerpf(PACE.y, PACE.x, exp(-after / EASE_SAFES)) * pace_scale * randf_range(0.88, 1.12)
 	_trick_at = INF
-	if after >= TRICK_FROM and randf() < TRICK_CHANCE:
+	if after >= trick_from and randf() < trick_chance:
 		_is_turning = randf() < 0.5
 		# he turns just past the mouse, and stops on either side of it
 		_trick_at = way * randf_range(2.2, 3.4) if _is_turning or randf() < 0.5 else -way * randf_range(2.2, 3.4)

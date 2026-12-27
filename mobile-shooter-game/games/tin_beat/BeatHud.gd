@@ -21,6 +21,10 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_marchers := -1
+var _last_streak := -1
+var _last_times := -1
 
 @onready var _game: TinBeat = owner
 
@@ -39,23 +43,32 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.street.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.street.place_name())
 	var line := _game.line
 	var beat := line.beat_at(line.time)
 	_progress.set_ratio(fposmod(beat, Drumline.BEATS) / Drumline.BEATS if beat > 0.0 else 0.0)
-	_marchers.text = "PARADE %d" % line.marchers()
-	_marchers.add_theme_color_override("font_color", UiStyle.RED if line.parade <= 3.0 else UiStyle.INK)
+	var marchers := line.marchers()
+	if marchers != _last_marchers:
+		_last_marchers = marchers
+		_marchers.text = "PARADE %d" % marchers
+	set_label_color(_marchers, UiStyle.RED if line.parade <= 3.0 else UiStyle.INK)
 	_health.set_ratio(line.parade / Drumline.MOST)
 	_streak.visible = line.streak > 1
-	_streak.text = "%d  X%d" % [line.streak, line.times()]
+	var times := line.times()
+	if line.streak != _last_streak or times != _last_times:
+		_last_streak = line.streak
+		_last_times = times
+		_streak.text = "%d  X%d" % [line.streak, times]
 	_grade_left -= delta
 	_grade.visible = _grade_left > 0.0
 	_show_sync()
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 

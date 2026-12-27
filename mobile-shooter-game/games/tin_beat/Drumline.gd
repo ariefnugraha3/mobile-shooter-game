@@ -67,16 +67,39 @@ var points := 0
 var hits := 0
 var misses := 0
 var is_over := false
+var perfect_at := PERFECT_AT
+var good_at := GOOD_AT
+var start_parade := START
+var miss_cost := MISS_COST
+var stray_cost := STRAY_COST
+var gain_scale := 1.0
+var fewest := FEWEST
+var denser := DENSER
+var pairs_from := PAIRS_FROM
+var more_pairs := MORE_PAIRS
 
 var _first_place := 0
 var _began := -1
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	perfect_at = float(Difficulty.pick(level, 0.08, PERFECT_AT, 0.04))
+	good_at = float(Difficulty.pick(level, 0.18, GOOD_AT, 0.095))
+	start_parade = float(Difficulty.pick(level, 10.0, START, 7.0))
+	miss_cost = float(Difficulty.pick(level, 0.25, MISS_COST, 0.65))
+	stray_cost = float(Difficulty.pick(level, 0.1, STRAY_COST, 0.35))
+	gain_scale = float(Difficulty.pick(level, 1.5, 1.0, 0.6))
+	fewest = float(Difficulty.pick(level, 1.5, FEWEST, 3.0))
+	denser = float(Difficulty.pick(level, 0.22, DENSER, 0.48))
+	pairs_from = int(Difficulty.pick(level, 6, PAIRS_FROM, 1))
+	more_pairs = float(Difficulty.pick(level, 0.03, MORE_PAIRS, 0.08))
 
 
 func reset(place: int, lead: float) -> void:
 	time = -lead
 	verses.clear()
 	pins.clear()
-	parade = START
+	parade = start_parade
 	streak = 0
 	longest = 0
 	points = 0
@@ -146,12 +169,12 @@ func step(delta: float) -> void:
 		_began = now.number
 		verse_began.emit(now)
 	for pin in pins:
-		if not pin.is_done and time - pin.time > GOOD_AT:
+		if not pin.is_done and time - pin.time > good_at:
 			pin.is_done = true
 			misses += 1
 			streak = 0
 			missed.emit(pin)
-			_lose(MISS_COST)
+			_lose(miss_cost)
 	while not pins.is_empty() and pins[0].time < time - 1.0:
 		pins.pop_front()
 
@@ -160,9 +183,9 @@ func strike(column: int) -> void:
 	if is_over:
 		return
 	for pin in pins:
-		if pin.column == column and not pin.is_done and absf(time - pin.time) <= GOOD_AT:
+		if pin.column == column and not pin.is_done and absf(time - pin.time) <= good_at:
 			var off := time - pin.time
-			var grade := Grade.PERFECT if absf(off) <= PERFECT_AT else Grade.GOOD
+			var grade := Grade.PERFECT if absf(off) <= perfect_at else Grade.GOOD
 			pin.is_done = true
 			pin.is_hit = true
 			hits += 1
@@ -170,14 +193,14 @@ func strike(column: int) -> void:
 			longest = maxi(longest, streak)
 			points += POINTS[grade] * times()
 			var before := marchers()
-			parade = minf(parade + GAINS[grade], MOST)
+			parade = minf(parade + GAINS[grade] * gain_scale, MOST)
 			hit.emit(pin, grade, off)
 			if marchers() > before:
 				joined.emit(marchers())
 			return
 	streak = 0
 	strayed.emit(column)
-	_lose(STRAY_COST)
+	_lose(stray_cost)
 
 
 func _lose(much: float) -> void:
@@ -213,7 +236,7 @@ func _fill(verse: Verse) -> void:
 
 # a list of [eighth, column]
 func _make_bar(level: int, tune: Array, is_fill: bool, last: int) -> Array:
-	var wanted := minf(FEWEST + level * DENSER + (1.0 if is_fill else 0.0), Tunes.STEPS)
+	var wanted := minf(fewest + level * denser + (1.0 if is_fill else 0.0), Tunes.STEPS)
 	var count := floori(wanted) + int(randf() < fposmod(wanted, 1.0))
 	var sung := tune.map(func(note: Array) -> int: return note[0])
 	var ranked := []
@@ -226,7 +249,7 @@ func _make_bar(level: int, tune: Array, is_fill: bool, last: int) -> Array:
 		elif step in sung:
 			weight += 0.8
 		ranked.append([weight, step])
-	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	ranked.sort_custom(_cmp_ranked_desc)
 	var steps := ranked.slice(0, count).map(func(entry: Array) -> int: return entry[1])
 	steps.sort()
 	var list := []
@@ -236,8 +259,12 @@ func _make_bar(level: int, tune: Array, is_fill: bool, last: int) -> Array:
 		var is_left := last >= COLUMNS / 2 if step - before <= 1 else randf() < 0.5
 		var column := randi() % 2 + (0 if is_left else 2)
 		list.append([step, column])
-		if level >= PAIRS_FROM and step % 2 == 0 and randf() < minf((level - PAIRS_FROM + 1) * MORE_PAIRS, 0.5):
+		if level >= pairs_from and step % 2 == 0 and randf() < minf((level - pairs_from + 1) * more_pairs, 0.5):
 			list.append([step, randi() % 2 + (2 if is_left else 0)])
 		before = step
 		last = column
 	return list
+
+
+static func _cmp_ranked_desc(a: Array, b: Array) -> bool:
+	return a[0] > b[0]

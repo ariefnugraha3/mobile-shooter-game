@@ -7,24 +7,32 @@ const LAMP := ["..#####..", ".#######.", "###...###", "##.....##", "##.....##", 
 const DOT := 2
 const STEP := 21
 
+var _total := TinSignal.LAMPS
 var _lit := -1
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(TinSignal.LAMPS * STEP, 18)
+	custom_minimum_size = Vector2(_total * STEP, 18)
 
 
-func show_lamps(lit: int) -> void:
+func show_lamps(lit: int, total := -1) -> void:
+	var changed := false
+	if total > 0 and total != _total:
+		_total = total
+		custom_minimum_size = Vector2(_total * STEP, 18)
+		changed = true
 	if lit != _lit:
 		_lit = lit
+		changed = true
+	if changed:
 		queue_redraw()
 
 
 func _draw() -> void:
-	for i in TinSignal.LAMPS:
+	for i in _total:
 		var is_lit := i < _lit
-		var at := Vector2(size.x - (TinSignal.LAMPS - i) * STEP, 0)
+		var at := Vector2(size.x - (_total - i) * STEP, 0)
 		for y in LAMP.size():
 			for x in LAMP[y].length():
 				var cell := Rect2(at + Vector2(x, y) * DOT, Vector2.ONE * DOT)

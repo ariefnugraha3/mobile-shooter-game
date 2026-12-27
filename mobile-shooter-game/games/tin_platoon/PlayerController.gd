@@ -39,8 +39,8 @@ func setup(game: TinPlatoon) -> void:
 
 
 func reset() -> void:
-	hp = BASE_HP
-	max_hp = BASE_HP
+	max_hp = int(_game.diff(14, BASE_HP, 7)) if _game else BASE_HP
+	hp = max_hp
 	damage = BASE_DAMAGE
 	fire_interval = BASE_FIRE_INTERVAL
 	move_speed = BASE_MOVE_SPEED

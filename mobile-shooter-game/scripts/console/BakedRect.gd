@@ -21,6 +21,8 @@ func _ready() -> void:
 
 	_target.transparent_bg = true
 	_target.disable_3d = true
+	_target.msaa_3d = Viewport.MSAA_DISABLED
+	_target.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_target.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_source.material = MaterialFactory.shader(shader, _uniforms)
 	_target.add_child(_source)
@@ -36,6 +38,11 @@ func set_uniforms(uniforms: Dictionary) -> void:
 	if is_node_ready():
 		for key: StringName in uniforms:
 			(_source.material as ShaderMaterial).set_shader_parameter(key, uniforms[key])
+		_bake()
+
+
+func rebake() -> void:
+	if is_node_ready():
 		_bake()
 
 

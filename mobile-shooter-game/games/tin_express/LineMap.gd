@@ -16,6 +16,11 @@ const HOUSE := ["..#..", ".###.", "#####", "##.##"]
 const ENGINE := ["..#..", ".###.", "#####", "#####"]
 
 var _game: TinExpress
+var _last_s := -1
+var _last_speed := -1
+var _last_brake := -1
+var _last_stop := -1
+var _last_beasts := -1
 
 
 func _init(game: TinExpress) -> void:
@@ -25,7 +30,24 @@ func _init(game: TinExpress) -> void:
 
 
 func _process(_delta: float) -> void:
-	if is_visible_in_tree():
+	if not is_visible_in_tree() or _game.paused:
+		return
+	var q_s := roundi(_game.s * 4.0)
+	var q_speed := roundi(_game.speed * 4.0)
+	var q_brake := roundi(_game.brake * 20.0)
+	var q_stop := roundi(_game.next_stop())
+	var beast_mask := 0
+	for i in _game.beasts.size():
+		var b := _game.beasts[i]
+		if b.is_out and b.nerve > 0.0 and b.toss == Vector3.ZERO and b.s > _game.s:
+			beast_mask |= 1 << i
+	if q_s != _last_s or q_speed != _last_speed or q_brake != _last_brake \
+			or q_stop != _last_stop or beast_mask != _last_beasts:
+		_last_s = q_s
+		_last_speed = q_speed
+		_last_brake = q_brake
+		_last_stop = q_stop
+		_last_beasts = beast_mask
 		queue_redraw()
 
 

@@ -271,7 +271,7 @@ func _build_ridge() -> void:
 # weather stays behind the ship, in front of her it would hide the crates
 func _build_air() -> void:
 	_air.emitting = false
-	_air.amount = 60
+	_air.amount = maxi(8, roundi(60 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 5.0
 	_air.preprocess = 3.0
 	_air.mesh = MeshFactory.cube(0.16)

@@ -8,6 +8,9 @@ const BUFFER_LENGTH := 0.6
 const SFX_VOICES := 10
 const AMBIENT_VOICES := 2
 const MIN_REPEAT_MS := 35
+# guard samples past loop_end so Android's AudioTrack resampler never reads into a guard page
+const TAIL_PAD := 16
+const CACHE_SCHEMA := 2
 
 # db per sound on top of its bus. hurt has to stay the loudest
 const MIX := {
@@ -43,9 +46,29 @@ var _voices: Dictionary = {}
 var _loops: Dictionary = {}
 
 
-func build() -> void:
+func build(use_cache := true) -> void:
 	_rng.seed = 1944
-	_sounds = {
+	var cached: Dictionary = _load_cache() if use_cache else {}
+	if not cached.is_empty():
+		_sounds = cached.sounds
+	else:
+		_sounds = _synthesize_all_sfx()
+	_add_bus(&"SFX", -4.0)
+	_add_bus(&"Ambient", -12.0)
+	_add_bus(&"Music", MUSIC)
+	music = MusicPlayer.new(&"Music")
+	add_child(music)
+	_voices[&"SFX"] = _make_voices(&"SFX", SFX_VOICES)
+	_voices[&"Ambient"] = _make_voices(&"Ambient", AMBIENT_VOICES)
+	var loop_buffers: Dictionary = cached.loops if not cached.is_empty() else _synthesize_all_loops()
+	for sound: StringName in LOOPS:
+		_add_loop(sound, loop_buffers[sound])
+	if use_cache and cached.is_empty():
+		_save_cache(_sounds, loop_buffers)
+
+
+func _synthesize_all_sfx() -> Dictionary:
+	return {
 		&"shot": _synth(0.065, 900.0, 140.0, Tone.TRIANGLE, 0.5, 0.45, 0.7, 2.2),
 		&"enemy_shot": _synth(0.08, 420.0, 110.0, Tone.TRIANGLE, 0.35, 0.25, 0.35, 2.0),
 		&"hit": _synth(0.045, 760.0, 520.0, Tone.SQUARE, 0.25, 0.2, 0.5, 1.5),
@@ -106,17 +129,15 @@ func build() -> void:
 		&"latch": _synth(0.055, 640.0, 190.0, Tone.SQUARE, 0.24, 0.44, 0.65, 2.6),
 		&"servo": _synth(0.15, 140.0, 340.0, Tone.SAW, 0.22, 0.28, 0.35, 1.4),
 	}
-	_add_bus(&"SFX", -4.0)
-	_add_bus(&"Ambient", -12.0)
-	_add_bus(&"Music", MUSIC)
-	music = MusicPlayer.new(&"Music")
-	add_child(music)
-	_voices[&"SFX"] = _make_voices(&"SFX", SFX_VOICES)
-	_voices[&"Ambient"] = _make_voices(&"Ambient", AMBIENT_VOICES)
-	_make_loop(&"engine", 55.0, 8, 0.12)
-	_make_loop(&"rumble", 31.0, 6, 0.75)
-	_make_chord(&"whistle", [13, 16, 19], 0.05)
-	_make_spray(&"spray", 0.7)
+
+
+func _synthesize_all_loops() -> Dictionary:
+	return {
+		&"engine": _make_loop_pcm(55.0, 8, 0.12),
+		&"rumble": _make_loop_pcm(31.0, 6, 0.75),
+		&"whistle": _make_chord_pcm([13, 16, 19], 0.05),
+		&"spray": _make_spray_pcm(0.7),
+	}
 
 
 func play(sound: StringName, pitch := 1.0) -> void:
@@ -198,12 +219,14 @@ func _stop_all() -> void:
 			voice.player.stop()
 
 
+# use set_bus_count instead of add_bus so bus ordering never shifts Master on mobile/web
 func _add_bus(bus: StringName, volume_db: float) -> void:
 	var index := AudioServer.get_bus_index(bus)
 	if index < 0:
 		index = AudioServer.bus_count
-		AudioServer.add_bus(index)
+		AudioServer.set_bus_count(index + 1)
 		AudioServer.set_bus_name(index, bus)
+		AudioServer.set_bus_send(index, &"Master")
 	AudioServer.set_bus_volume_db(index, volume_db)
 
 
@@ -222,7 +245,7 @@ func _make_voices(bus: StringName, count: int) -> Array:
 
 
 # whole periods of a dull saw, so the ends meet. played natively, the pitch is free to change
-func _make_loop(sound: StringName, hz: float, periods: int, noise_gain: float) -> void:
+func _make_loop_pcm(hz: float, periods: int, noise_gain: float) -> PackedByteArray:
 	var count := roundi(RATE / hz) * periods
 	var data := PackedByteArray()
 	data.resize(count * 2)
@@ -235,11 +258,11 @@ func _make_loop(sound: StringName, hz: float, periods: int, noise_gain: float) -
 		if i >= 0:
 			var hiss := _rng.randf_range(-1.0, 1.0) * noise_gain * 0.4 * sin(PI * i / count)
 			data.encode_s16(i * 2, int(clampf(low * 0.6 + hiss, -0.95, 0.95) * 32767.0))
-	_add_loop(sound, data)
+	return data
 
 
 # whole periods of several notes at once, with a breath of steam
-func _make_chord(sound: StringName, periods: Array, noise_gain: float) -> void:
+func _make_chord_pcm(periods: Array, noise_gain: float) -> PackedByteArray:
 	var count := roundi(RATE * 0.03)
 	var data := PackedByteArray()
 	data.resize(count * 2)
@@ -248,11 +271,11 @@ func _make_chord(sound: StringName, periods: Array, noise_gain: float) -> void:
 		for period: int in periods:
 			value += _wave(Tone.TRIANGLE, fposmod(float(i) * period / count, 1.0)) * 0.3
 		data.encode_s16(i * 2, int(clampf(value, -0.95, 0.95) * 32767.0))
-	_add_loop(sound, data)
+	return data
 
 
 # half a second of rushing water, faded into itself so that the ends meet
-func _make_spray(sound: StringName, gain: float) -> void:
+func _make_spray_pcm(gain: float) -> PackedByteArray:
 	var count := int(RATE * 0.5)
 	var fade := count / 4
 	var noise := PackedFloat32Array()
@@ -267,21 +290,146 @@ func _make_spray(sound: StringName, gain: float) -> void:
 		var share := minf(float(i) / fade, 1.0)
 		var value := noise[i] * sqrt(share) + (noise[count + i] * sqrt(1.0 - share) if i < fade else 0.0)
 		data.encode_s16(i * 2, int(clampf(value, -0.95, 0.95) * 32767.0))
-	_add_loop(sound, data)
+	return data
+
+
+# builds a mono 16-bit AudioStreamWAV with TAIL_PAD guard samples past loop_end / buffer end
+static func make_pcm16_wav(samples: PackedFloat32Array, mix_rate: int, looping: bool) -> AudioStreamWAV:
+	var n := samples.size()
+	var pcm := PackedByteArray()
+	pcm.resize((n + TAIL_PAD) * 2)
+	for i in n:
+		var v := clampi(int(round(samples[i] * 32767.0)), -32768, 32767)
+		pcm.encode_s16(i * 2, v)
+	for p in TAIL_PAD:
+		var src_idx := (p % n) if (looping and n > 0) else -1
+		var v_pad := clampi(int(round(samples[src_idx] * 32767.0)), -32768, 32767) if src_idx >= 0 else 0
+		pcm.encode_s16((n + p) * 2, v_pad)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = mix_rate
+	stream.stereo = false
+	stream.data = pcm
+	if looping:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = n
+	return stream
+
+
+static func _pad_pcm16(data: PackedByteArray, looping: bool) -> PackedByteArray:
+	var n := data.size() / 2
+	var padded := PackedByteArray()
+	padded.resize((n + TAIL_PAD) * 2)
+	for i in n * 2:
+		padded[i] = data[i]
+	for p in TAIL_PAD:
+		var v_pad := data.decode_s16((p % n) * 2) if (looping and n > 0) else 0
+		padded.encode_s16((n + p) * 2, v_pad)
+	return padded
 
 
 func _add_loop(sound: StringName, data: PackedByteArray) -> void:
+	var n := data.size() / 2
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = int(RATE)
-	stream.data = data
+	stream.stereo = false
+	stream.data = _pad_pcm16(data, true)
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_end = data.size() / 2
+	stream.loop_begin = 0
+	stream.loop_end = n
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = &"SFX"
 	add_child(player)
 	_loops[sound] = player
+
+
+# deterministic cache hash keyed by recipe, constants, source code (when available), and engine version
+func cache_key() -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	var parts := PackedStringArray([
+		str(CACHE_SCHEMA),
+		str(int(RATE)),
+		str(TAIL_PAD),
+		Engine.get_version_info().get("string", ""),
+	])
+	var mix_keys := MIX.keys()
+	mix_keys.sort()
+	for k in mix_keys:
+		parts.append("m:%s=%s" % [String(k), str(MIX[k])])
+	var loop_keys := LOOPS.keys()
+	loop_keys.sort()
+	for k in loop_keys:
+		parts.append("l:%s=%s" % [String(k), str(LOOPS[k])])
+	var script_res: Script = get_script()
+	if script_res != null and script_res.source_code != "":
+		parts.append(script_res.source_code)
+	ctx.update("\n".join(parts).to_utf8_buffer())
+	return ctx.finish().hex_encode().substr(0, 16)
+
+
+func cache_path() -> String:
+	return "user://audio_cache_%s.bin" % cache_key()
+
+
+func _load_cache() -> Dictionary:
+	var path := cache_path()
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var raw: Variant = f.get_var(false)
+	f.close()
+	if not (raw is Dictionary):
+		return {}
+	var dict: Dictionary = raw
+	if int(dict.get("schema", 0)) != CACHE_SCHEMA or String(dict.get("key", "")) != cache_key():
+		return {}
+	var sounds: Variant = dict.get("sounds")
+	var loops: Variant = dict.get("loops")
+	if not (sounds is Dictionary) or not (loops is Dictionary):
+		return {}
+	if sounds.size() != MIX.size() or loops.size() != LOOPS.size():
+		return {}
+	for id: StringName in MIX:
+		if not sounds.has(id) or not (sounds[id] is PackedVector2Array) or (sounds[id] as PackedVector2Array).is_empty():
+			return {}
+	for id: StringName in LOOPS:
+		if not loops.has(id) or not (loops[id] is PackedByteArray) or (loops[id] as PackedByteArray).size() < 4:
+			return {}
+	return dict
+
+
+func _save_cache(sounds: Dictionary, loops: Dictionary) -> void:
+	var path := cache_path()
+	var tmp_path := "%s.%d.tmp" % [path, OS.get_process_id()]
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var({
+		"schema": CACHE_SCHEMA,
+		"key": cache_key(),
+		"sounds": sounds,
+		"loops": loops,
+	}, false)
+	f.flush()
+	f.close()
+	var g_tmp := ProjectSettings.globalize_path(tmp_path)
+	var g_dst := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(g_dst)
+	DirAccess.rename_absolute(g_tmp, g_dst)
+	_prune_old_caches(path.get_file())
+
+
+func _prune_old_caches(keep_name: String) -> void:
+	for file in DirAccess.get_files_at("user://"):
+		if file.begins_with("audio_cache_") and file.ends_with(".bin") and file != keep_name:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://".path_join(file)))
 
 
 func _synth(duration: float, from_hz: float, to_hz: float, tone: Tone, tone_gain: float,

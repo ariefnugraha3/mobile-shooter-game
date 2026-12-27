@@ -160,6 +160,13 @@ func go_back() -> bool:
 	return false
 
 
+var _run_difficulty: Difficulty.Level = Difficulty.DEFAULT
+
+
+func max_bolts() -> int:
+	return int(Difficulty.pick(_run_difficulty, BOLTS, BOLTS, 6))
+
+
 # the wagon stays where it is, only the first boxer comes in again
 func start_run() -> void:
 	if state == State.PLAYING:
@@ -167,6 +174,8 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	_run_difficulty = difficulty
+	bout.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 	audio.play(&"gong")
@@ -188,7 +197,7 @@ func set_paused(value: bool) -> void:
 func _begin() -> void:
 	points = 0
 	wins = 0
-	bolts = BOLTS
+	bolts = max_bolts()
 	elapsed = 0.0
 	is_new_best = false
 	_is_clean = true
@@ -299,8 +308,8 @@ func _on_floored() -> void:
 func _drive() -> void:
 	phase = Phase.DRIVING
 	_foe.visible = false
-	if bolts < BOLTS:
-		bolts = mini(bolts + REPAIR, BOLTS)
+	if bolts < max_bolts():
+		bolts = mini(bolts + int(Difficulty.pick(_run_difficulty, 4, REPAIR, 1)), max_bolts())
 		_sound(&"upgrade")
 	if wins % WINS_PER_PLACE == 0:
 		street.travel()

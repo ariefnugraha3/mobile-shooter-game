@@ -178,7 +178,11 @@ func gate_progress() -> float:
 
 # 0 at the start, towards 1 on long runs
 func hardness() -> float:
-	return 1.0 - exp(-gates / PACE_GATES)
+	return 1.0 - exp(-gates / (PACE_GATES * float(diff(1.35, 1.0, 0.75))))
+
+
+func max_hp() -> int:
+	return int(diff(6, MAX_HP, 4))
 
 
 func is_off_road() -> bool:
@@ -240,8 +244,8 @@ func _reset() -> void:
 	x = 0.0
 	yaw = 0.0
 	speed = 0.0
-	time_left = START_TIME
-	hp = MAX_HP
+	time_left = float(diff(36.0, START_TIME, 25.0))
+	hp = max_hp()
 	is_wrecked = false
 	gates = 0
 	misses = 0
@@ -359,7 +363,7 @@ func _meet_traffic(delta: float) -> void:
 	if _chain_left <= 0.0:
 		_chain = 0
 	if distance + RallyRoad.AHEAD > _next_spawn:
-		_next_spawn = distance + RallyRoad.AHEAD + lerpf(75.0, 34.0, hardness()) * randf_range(0.7, 1.3)
+		_next_spawn = distance + RallyRoad.AHEAD + lerpf(75.0, 34.0, hardness()) * float(diff(1.3, 1.0, 0.78)) * randf_range(0.7, 1.3)
 		_spawn_traffic()
 	for i in range(_traffic.active.size() - 1, -1, -1):
 		var other: TrafficCar = _traffic.active[i]
@@ -396,7 +400,7 @@ func _spawn_traffic() -> void:
 		kind = CarFactory.Kind.LORRY
 	elif roll < 0.7:
 		kind = CarFactory.Kind.PICKUP
-	car_in.activate(kind, at, lane, gates >= 2 and kind != CarFactory.Kind.TRACTOR)
+	car_in.activate(kind, at, lane, gates >= int(diff(4, 2, 1)) and kind != CarFactory.Kind.TRACTOR)
 
 
 func _crash(other: TrafficCar) -> void:
@@ -481,9 +485,9 @@ func _pass_gate() -> void:
 	if distance < _gate_at:
 		return
 	gates += 1
-	var seconds := gate_time(gates)
+	var seconds := gate_time(gates) * float(diff(1.15, 1.0, 0.88))
 	time_left += seconds
-	var repaired := _clean_leg and hp < MAX_HP
+	var repaired := _clean_leg and hp < max_hp()
 	if repaired:
 		hp += 1
 	_clean_leg = true
@@ -547,7 +551,7 @@ func _build_backdrop() -> void:
 	%Entities.add_child(_backdrop)
 
 	_air.emitting = false
-	_air.amount = 50
+	_air.amount = maxi(8, roundi(50 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 1.6
 	_air.mesh = MeshFactory.cube(0.1)
 	_air.material_override = MaterialFactory.unshaded_vertex()

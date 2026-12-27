@@ -18,16 +18,16 @@ const LOCK_AFTER := 0.7
 const TOUCH := 1.15
 
 # speed on the first train and what each one sent adds, without end
-const SPEED := Vector2(2.6, 0.08)
+const SPEED := Vector2(2.1, 0.04)
 # seconds between two cuts: in the long run, on top of it at first, and how many trains that lasts
-const GAP := Vector3(0.7, 3.2, 13.0)
+const GAP := Vector3(0.75, 3.75, 30.0)
 # seconds left to throw a switch between two cuts, the same way
-const WINDOW := Vector3(0.18, 1.1, 12.0)
+const WINDOW := Vector3(0.22, 1.38, 28.0)
 const CLEAR := 0.3
-const PAIRS_FROM := 2
-const TRIPLES_FROM := 7
-const WOUND_FROM := 4
-const WOUND_SPEED := 1.45
+const PAIRS_FROM := 5
+const WOUND_FROM := 12
+const TRIPLES_FROM := 18
+const WOUND_SPEED := 1.35
 
 var plan: YardPlan
 var sidings: Array[Siding] = []
@@ -46,6 +46,13 @@ var strays: Array[Cut] = []
 var crashed: Array[Cut] = []
 var departed: Array[int] = []
 var thrown: Array[int] = []
+
+var speed_scale := 1.0
+var gap_scale := 1.0
+var window_scale := 1.0
+var pairs_from := PAIRS_FROM
+var wound_from := WOUND_FROM
+var triples_from := TRIPLES_FROM
 
 var _wait := 0.0
 
@@ -103,6 +110,15 @@ func setup(new_plan: YardPlan) -> void:
 		sidings.append(siding)
 
 
+func apply_difficulty(level: Difficulty.Level) -> void:
+	speed_scale = float(Difficulty.pick(level, 0.84, 1.0, 1.18))
+	gap_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.8))
+	window_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.8))
+	pairs_from = int(Difficulty.pick(level, 8, PAIRS_FROM, 2))
+	wound_from = int(Difficulty.pick(level, 18, WOUND_FROM, 6))
+	triples_from = int(Difficulty.pick(level, 26, TRIPLES_FROM, 10))
+
+
 static func speed_at(trains: int) -> float:
 	return SPEED.x + SPEED.y * trains
 
@@ -135,7 +151,7 @@ func step(delta: float, wanted: Array[int]) -> void:
 	if coming and _wait <= 0.0 and is_fair(coming):
 		cuts.append(coming)
 		coming = null
-		_wait = gap_at(sent) * randf_range(0.85, 1.15) + (cuts.back().count - 1) * WAGON / cuts.back().speed
+		_wait = gap_at(sent) * gap_scale * randf_range(0.85, 1.15) + (cuts.back().count - 1) * WAGON / cuts.back().speed
 
 
 func is_rolling() -> bool:
@@ -185,7 +201,7 @@ func is_fair(cut: Cut) -> bool:
 		return false
 	var route: Array = plan.routes[goal]
 	var marks := plan.milestones(goal)
-	var window := window_at(sent)
+	var window := maxf(window_at(sent) * window_scale, 0.18)
 	for other in cuts:
 		if other.mode != Mode.ROLLING:
 			continue
@@ -219,13 +235,13 @@ func _make_cut() -> Cut:
 		return null
 	var cut := Cut.new()
 	cut.kind = kinds.pick_random()
-	if sent >= PAIRS_FROM and randf() < minf(0.2 + sent * 0.02, 0.5):
+	if sent >= pairs_from and randf() < minf(0.16 + (sent - pairs_from) * 0.012, 0.45):
 		cut.count = 2
-	if sent >= TRIPLES_FROM and randf() < 0.2:
+	if sent >= triples_from and randf() < minf(0.08 + (sent - triples_from) * 0.008, 0.2):
 		cut.count = 3
 	cut.count = mini(cut.count, room[cut.kind])
-	cut.is_wound = sent >= WOUND_FROM and randf() < minf(0.08 + sent * 0.01, 0.35)
-	cut.speed = speed_at(sent) * (WOUND_SPEED if cut.is_wound else 1.0)
+	cut.is_wound = sent >= wound_from and randf() < minf(0.06 + (sent - wound_from) * 0.008, 0.3)
+	cut.speed = speed_at(sent) * speed_scale * (WOUND_SPEED if cut.is_wound else 1.0)
 	cut.run = -run_in
 	cut.tracks.append(plan.entry)
 	cut.starts.append(0.0)

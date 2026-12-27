@@ -15,15 +15,17 @@ enum Phase { SORTING, CLEARING, TRAVEL, LOST }
 const MAX_DELTA := 0.05
 const LAMPS := 3
 const TRAINS_PER_YARD := 4
-const TRAINS_BY_SIDINGS := {2: 2, 3: 3, 4: 3, 5: TRAINS_PER_YARD}
+const YARDS_PER_TIER := 2
+const TRAINS_BY_SIDINGS := {2: 3, 3: 4, 4: 4, 5: TRAINS_PER_YARD}
 const WAGON_POINTS := 10
 const TRAIN_POINTS := 100
 const STREAK_BONUS := 0.25
 const STREAK_MAX := 8
 const TRAVEL_TIME := 7.0
 const LOST_TIME := 1.8
-# wagons brought home before the instructions stop
-const TEACH := 5
+# wagons brought home before the instructions stop, plus brief coaching on each new branch tier
+const TEACH := 6
+const TIER_TEACH := 2
 const DEMO_TRAINS := 6
 
 # the camera looks down this steeply, and sees at least this much to either side of the sidings
@@ -57,6 +59,8 @@ var _tier_plans: Dictionary = {}
 var _yards: Array[Yard] = []
 var _is_clean := true
 var _grew_branches := false
+var _tier_teach := 0
+var _run_difficulty: Difficulty.Level = Difficulty.DEFAULT
 var _travel := 0.0
 var _lost_left := 0.0
 var _hurt := 0.0
@@ -149,16 +153,26 @@ func worth() -> float:
 
 
 static func sidings_for_yard(yard_index: int) -> int:
-	return clampi(YardPlan.MIN_SIDINGS + yard_index, YardPlan.MIN_SIDINGS, YardPlan.SIDINGS)
+	return clampi(YardPlan.MIN_SIDINGS + yard_index / YARDS_PER_TIER, YardPlan.MIN_SIDINGS, YardPlan.SIDINGS)
+
+
+func max_lamps() -> int:
+	return int(Difficulty.pick(_run_difficulty, 4, LAMPS, 2))
+
+
+func _sidings_for_stage(yard_index: int) -> int:
+	var start_branches := int(Difficulty.pick(_run_difficulty, YardPlan.MIN_SIDINGS, YardPlan.MIN_SIDINGS, 3))
+	var per_tier := int(Difficulty.pick(_run_difficulty, 3, YARDS_PER_TIER, 1))
+	return clampi(start_branches + yard_index / per_tier, YardPlan.MIN_SIDINGS, YardPlan.SIDINGS)
 
 
 func trains_needed() -> int:
 	return TRAINS_BY_SIDINGS.get(traffic.plan.siding_count, TRAINS_PER_YARD) if traffic else TRAINS_PER_YARD
 
 
-# the first few wagons come with instructions
+# the first few wagons come with instructions, and briefly again when a new branch tier unlocks
 func is_teaching() -> bool:
-	return state == State.PLAYING and home < TEACH
+	return state == State.PLAYING and (home < TEACH or _tier_teach > 0)
 
 
 # the first switch that lies wrong for the wagon in front, -1 for none
@@ -170,7 +184,7 @@ func switch_to_flip() -> int:
 	for cut in traffic.cuts:
 		for turn: Array in traffic.turns_ahead(cut):
 			turns.append([turn[2] / cut.speed, turn[0], turn[1]])
-	turns.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	turns.sort_custom(_cmp_turn_asc)
 	for turn: Array in turns:
 		if not busy.has(turn[1]) and traffic.points[turn[1]] != turn[2] and turn[0] < nearest:
 			nearest = turn[0]
@@ -204,6 +218,7 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	_run_difficulty = difficulty
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -222,7 +237,7 @@ func set_paused(value: bool) -> void:
 
 
 func _begin() -> void:
-	lamps = LAMPS
+	lamps = max_lamps()
 	points = 0
 	streak = 0
 	home = 0
@@ -234,7 +249,8 @@ func _begin() -> void:
 	_trauma = 0.0
 	_ease_in_left = 0.0
 	_grew_branches = false
-	var start_sidings := sidings_for_yard(0)
+	_tier_teach = 0
+	var start_sidings := _sidings_for_stage(0)
 	if traffic != null and traffic.plan.siding_count == start_sidings:
 		ground.set_plan(_number + 1, _plan_for(_number + 1, 1))
 		_open_yard(traffic.plan)
@@ -256,13 +272,14 @@ func _begin() -> void:
 
 
 func _plan_for(number: int, yard_stage: int) -> YardPlan:
-	var list: Array[YardPlan] = _tier_plans[sidings_for_yard(yard_stage)]
+	var list: Array[YardPlan] = _tier_plans[_sidings_for_stage(yard_stage)]
 	return list[posmod(number, list.size())]
 
 
 func _open_yard(plan: YardPlan, animate_pad := false) -> void:
 	var before := traffic
 	traffic = Traffic.new()
+	traffic.apply_difficulty(_run_difficulty)
 	traffic.setup(plan)
 	traffic.sent = trains
 	if before:
@@ -297,6 +314,7 @@ func _run(delta: float, wanted: Array[int]) -> void:
 				_sound(&"bell")
 				if _grew_branches and state == State.PLAYING:
 					_grew_branches = false
+					_tier_teach = TIER_TEACH
 					noted.emit("%d TRACKS!" % traffic.plan.siding_count)
 		Phase.LOST:
 			_lost_left -= delta
@@ -313,6 +331,7 @@ func _tell() -> void:
 		_sound(&"clack", randf_range(0.94, 1.06))
 	for cut in traffic.parked:
 		home += cut.count
+		_tier_teach = maxi(_tier_teach - cut.count, 0)
 		points += roundi(cut.count * WAGON_POINTS * worth() / 5.0) * 5
 		vfx.spark(yard.spot(cut), Goods.COLORS[cut.kind], 1.2)
 		_sound(&"link")
@@ -356,11 +375,11 @@ func _move_on() -> void:
 	var prev_sidings := traffic.plan.siding_count
 	if state == State.PLAYING:
 		yards += 1
-		if _is_clean and lamps < LAMPS:
+		if _is_clean and lamps < max_lamps():
 			lamps += 1
-			noted.emit("CLEAN YARD\nLAMP BACK")
+			noted.emit("CLEAN DEPOT\nLAMP BACK")
 		elif _is_clean:
-			noted.emit("CLEAN YARD")
+			noted.emit("CLEAN DEPOT")
 	_sound(&"upgrade")
 	_number += 1
 	var next_stage := yards if state == State.PLAYING else 0
@@ -481,3 +500,7 @@ func _build_air() -> void:
 	_air.initial_velocity_max = 4.0
 	_air.gravity = Vector3.ZERO
 	_entities.add_child(_air)
+
+
+static func _cmp_turn_asc(a: Array, b: Array) -> bool:
+	return a[0] < b[0]

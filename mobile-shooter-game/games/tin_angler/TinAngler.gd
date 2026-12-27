@@ -209,6 +209,10 @@ static func bite_time(at: int) -> float:
 	return maxf(BITE_TIME * pow(BITE_SHRINK, at), MIN_BITE)
 
 
+func max_hooks() -> int:
+	return int(diff(4, MAX_HOOKS, 2))
+
+
 func press_start() -> void:
 	if state == State.PLAYING:
 		set_paused(not paused)
@@ -254,7 +258,7 @@ func set_paused(value: bool) -> void:
 
 func _reset() -> void:
 	points = 0
-	hooks = MAX_HOOKS
+	hooks = max_hooks()
 	streak = 0
 	best_streak = 0
 	caught = 0
@@ -397,7 +401,7 @@ func _wait(delta: float) -> void:
 		_sound(&"tick", 0.6)
 		return
 	phase = Phase.BITING
-	_phase_left = bite_time(met)
+	_phase_left = bite_time(met) * float(diff(1.3, 1.0, 0.78))
 	_reaction = 0.0
 	met += 1
 	_sound(&"bite")
@@ -411,6 +415,8 @@ func _hold_out(delta: float) -> void:
 	if _is_tapped:
 		var way := fish.spot() - BOW
 		tussle = Tussle.new(fish.kind, met - 1, way.length(), atan2(way.x, -way.y))
+		if state == State.PLAYING:
+			tussle.apply_difficulty(difficulty)
 		if _reaction < PERFECT_TIME:
 			tussle.spring *= 0.7
 			noted.emit("PERFECT!")
@@ -513,7 +519,7 @@ func _land() -> void:
 	_sound(&"ship", 1.0 + mini(streak - 1, 6) * 0.08)
 	announced.emit("%.1f KG" % fish.kilos)
 	noted.emit("+%d" % worth if streak == 1 else "+%d  %d IN A ROW" % [worth, streak])
-	if streak % HOOK_STREAK == 0 and hooks < MAX_HOOKS:
+	if streak % int(diff(4, HOOK_STREAK, 8)) == 0 and hooks < max_hooks():
 		hooks += 1
 		noted.emit("+%d  HOOK BACK!" % worth)
 

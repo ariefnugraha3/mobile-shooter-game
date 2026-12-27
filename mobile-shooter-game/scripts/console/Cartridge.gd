@@ -6,6 +6,16 @@ extends Node
 
 var console: Console
 var id: StringName
+var difficulty: Difficulty.Level = Difficulty.DEFAULT
+
+
+func diff(easy: Variant, medium: Variant, hard: Variant) -> Variant:
+	return Difficulty.pick(difficulty, easy, medium, hard)
+
+
+func is_on_menu() -> bool:
+	var current: Variant = get("state")
+	return current is int and int(current) == 0
 
 
 # START on the shell

@@ -28,6 +28,7 @@ func _ready() -> void:
 	_console.pad_changed.connect(func() -> void: _console.pad.paint(skin))
 	_console.cartridge_changed.connect(func(_id: StringName) -> void: _refresh_pill())
 	_console.language_changed.connect(_refresh_pill)
+	_console.quality_changed.connect(_on_quality_changed)
 	apply_skin(_console.save.skin)
 	_refresh_pill()
 
@@ -81,9 +82,15 @@ func _arrange_pill() -> void:
 	%StartPill.offset_right = right_x + 40.0
 
 
-# device pixels per canvas pixel, capped to keep baked textures small
+# device pixels per canvas pixel, capped by active quality preset to keep baked textures light
 static func render_scale(item: CanvasItem) -> float:
-	return clampf(PsxScreen.window_ratio(item), 0.5, MAX_RENDER_SCALE)
+	var cap := minf(MAX_RENDER_SCALE, GraphicsQuality.active_baked_scale_cap())
+	return clampf(PsxScreen.window_ratio(item), 0.5, cap)
+
+
+func _on_quality_changed(_preset: GraphicsQuality.Preset) -> void:
+	for node in find_children("*", "BakedRect", true, false):
+		(node as BakedRect).rebake()
 
 
 func _apply_safe_area() -> void:

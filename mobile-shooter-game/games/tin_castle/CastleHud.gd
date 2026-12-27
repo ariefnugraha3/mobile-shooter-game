@@ -16,6 +16,10 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_wave := -1
+var _last_place := ""
+var _last_streak := -1
 
 @onready var _game: TinCastle = owner
 
@@ -30,19 +34,27 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = "WAVE %d  %s" % [_game.siege.wave + 1, _game.field.place_name()]
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	var place_now := _game.field.place_name()
+	if _game.siege.wave != _last_wave or place_now != _last_place:
+		_last_wave = _game.siege.wave
+		_last_place = place_now
+		_place.text = "WAVE %d  %s" % [_last_wave + 1, place_now]
 	var ratio := _game.siege.gate / Siege.GATE
 	_health.set_ratio(ratio)
-	_wall.add_theme_color_override("font_color", UiStyle.RED if ratio < 0.3 else UiStyle.INK)
+	set_label_color(_wall, UiStyle.RED if ratio < 0.3 else UiStyle.INK)
 	_progress.set_ratio(_game.siege.progress())
 	var streak := _game.siege.streak
 	_streak.visible = streak > 1
-	_streak.text = "%d HITS" % streak
+	if streak != _last_streak:
+		_last_streak = streak
+		_streak.text = "%d HITS" % streak
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 

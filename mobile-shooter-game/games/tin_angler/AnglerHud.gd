@@ -18,6 +18,8 @@ var _blink := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_streak := -1
 
 @onready var _game: TinAngler = owner
 
@@ -32,11 +34,17 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.waters.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.waters.place_name())
 	_progress.set_ratio(_game.progress())
+	_hooks.total = _game.max_hooks()
 	_hooks.count = _game.hooks
-	_streak.text = "X%d" % _game.streak if _game.streak > 1 else ""
+	if _game.streak != _last_streak:
+		_last_streak = _game.streak
+		_streak.text = "X%d" % _game.streak if _game.streak > 1 else ""
 	_blink = fposmod(_blink + delta * 5.0, 1.0)
 	var is_fighting := _game.phase == TinAngler.Phase.FIGHTING
 	_pull.visible = is_fighting
@@ -81,9 +89,8 @@ func _show_hint() -> void:
 		TinAngler.Phase.SAILING:
 			text = "TURN TO GO FASTER"
 	_hint.visible = text != "" and _game.is_teaching()
-	if _hint.text != text:
-		_hint.text = text
-	_hint.add_theme_color_override("font_color", color)
+	set_label(_hint, text)
+	set_label_color(_hint, color)
 
 
 func _build_strip() -> void:

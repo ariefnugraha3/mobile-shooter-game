@@ -88,7 +88,7 @@ func _physics_process(delta: float) -> void:
 	delta = minf(delta, MAX_DELTA)
 	if state == State.MENU:
 		_bot.think(duel, delta)
-		_run(delta, _bot.is_held, _bot.pulled)
+		_run(delta, _bot.steer, _bot.is_pulling)
 		if phase == Phase.LOST or duel.cuts > DEMO_CUTS:
 			_begin()
 	elif is_simulating():
@@ -98,7 +98,7 @@ func _physics_process(delta: float) -> void:
 
 func step(delta: float) -> void:
 	elapsed += delta
-	_run(delta, pad.reel.is_held, pad.reel.take())
+	_run(delta, pad.steer(), pad.is_pulling())
 
 
 func is_simulating() -> bool:
@@ -113,13 +113,13 @@ func score() -> int:
 func advice() -> String:
 	if state != State.PLAYING or phase == Phase.LOST or duel.cuts > 2:
 		return ""
-	if elapsed < 9.0 and duel.cuts == 0 and duel.mine.touch == Vector2.INF and not _is_touching():
-		return "PULL TO FLY" if not pad.reel.is_held else "LET GO TO TURN THE NOSE"
 	if duel.rivals.any(func(rival: KiteDuel.Kite) -> bool: return rival.mood == KiteDuel.Mood.FALLING):
-		return "CATCH IT"
+		return "CATCH IT!"
 	if _is_touching():
-		return "PULL! PULL!"
-	return "FLY ACROSS ITS STRING" if not duel.rivals.is_empty() else ""
+		return "HOLD PULL TO CUT!"
+	if elapsed < 7.0 and duel.cuts == 0:
+		return "STEER + HOLD PULL"
+	return "CROSS ITS STRING" if not duel.rivals.is_empty() else ""
 
 
 func press_start() -> void:
@@ -147,6 +147,7 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	duel.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -182,9 +183,9 @@ func _begin() -> void:
 	_place_camera()
 
 
-func _run(delta: float, is_held: bool, pulled: float) -> void:
+func _run(delta: float, steer: float, is_pulling: bool) -> void:
 	street.step(delta)
-	duel.step(delta, is_held, pulled)
+	duel.step(delta, steer, is_pulling)
 	_row_left -= delta
 	if _row_left <= 0.0:
 		row = 0

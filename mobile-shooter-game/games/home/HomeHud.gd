@@ -6,7 +6,7 @@ signal resized
 
 const LOGO_STEP := 0.09
 const PADDING := 8.0
-const SETTINGS_CARD_SIZE := Vector2(264, 286)
+const SETTINGS_CARD_SIZE := Vector2(264, 294)
 
 var _title: Label
 var _best: Label
@@ -138,16 +138,26 @@ func toggle_sound() -> void:
 
 
 func _process(_delta: float) -> void:
-	_splash.visible = _home.is_booting
-	_rows.visible = _home.can_scroll() and not _home.is_settings_open
-	_rows.show_row(_home.index / Shelf.COLUMNS, Shelf.rows(Home.games.size()))
-	var free := free_space()
-	_rows.position = Vector2(_console.picture.size.x - 10.0, floorf((free.y - free.x) * 0.5))
+	if _splash.visible != _home.is_booting:
+		_splash.visible = _home.is_booting
+	var show_rows := _home.can_scroll() and not _home.is_settings_open
+	if _rows.visible != show_rows:
+		_rows.visible = show_rows
+	if show_rows:
+		_rows.show_row(_home.index / Shelf.COLUMNS, Shelf.rows(Home.games.size()))
+		var free := free_space()
+		var next_pos := Vector2(_console.picture.size.x - 10.0, floorf((free.y - free.x) * 0.5))
+		if _rows.position != next_pos:
+			_rows.position = next_pos
 	if _home.settings_page == Home.SettingsPage.REMOVE_ADS:
 		var waiting := _console.shop.is_waiting
-		_ads_buy.text = Loc.t(&"one_moment") if waiting else _buy_tag()
-		_ads_buy.disabled = waiting
-		_ads_restore.disabled = waiting
+		var label := Loc.t(&"one_moment") if waiting else _buy_tag()
+		if _ads_buy.text != label:
+			_ads_buy.text = label
+		if _ads_buy.disabled != waiting:
+			_ads_buy.disabled = waiting
+		if _ads_restore.disabled != waiting:
+			_ads_restore.disabled = waiting
 
 
 func _menu_height() -> float:
@@ -218,16 +228,16 @@ func _build_settings() -> void:
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_col.add_child(rule)
 
-	# page 1: 6 settings rows
+	# page 1: 7 settings rows
 	_settings_list = VBoxContainer.new()
 	_settings_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_settings_list.add_theme_constant_override("separation", 4)
+	_settings_list.add_theme_constant_override("separation", 3)
 	_settings_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_col.add_child(_settings_list)
 
 	for i in Home.SETTINGS_COUNT:
 		var btn := UiStyle.button("", 2, UiStyle.KNOB, UiStyle.INK)
-		btn.custom_minimum_size = Vector2(240, 28)
+		btn.custom_minimum_size = Vector2(240, 25)
 		btn.touch_margin = 2.0
 		btn.tapped.connect(_home.select_setting.bind(i))
 		var row := HBoxContainer.new()
@@ -348,6 +358,7 @@ func _refresh_settings() -> void:
 				[Loc.t(&"setting_remove_ads"), Loc.t(&"owned") if _console.shop.is_owned else Loc.t(&"buy_short")],
 				[Loc.t(&"setting_privacy"), ">"],
 				[Loc.t(&"setting_credits"), ">"],
+				[Loc.t(&"setting_quality"), Loc.t(GraphicsQuality.label_key(_console.save.quality))],
 			]
 			for i in _settings_rows.size():
 				var row: Dictionary = _settings_rows[i]

@@ -36,6 +36,12 @@ var bearing := 0.0
 var spring := 1.0
 var last_yank_hit := false
 
+var pull_scale := 1.0
+var rush_scale := 1.0
+var wind_scale := 1.0
+var mercy_scale := 1.0
+var rest_scale := 1.0
+
 var _spec: Dictionary
 var _met := 0
 var _full := 1.0
@@ -54,6 +60,16 @@ func _init(kind: FishBook.Kind, met: int, from: float, at: float) -> void:
 	_full = _spec.spring
 	spring = _full
 	_mood_left = 0.7
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	pull_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.15))
+	rush_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.18))
+	wind_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.85))
+	mercy_scale = float(Difficulty.pick(level, 1.35, 1.0, 0.75))
+	rest_scale = float(Difficulty.pick(level, 1.2, 1.0, 0.85))
+	_full = _spec.spring * float(Difficulty.pick(level, 0.8, 1.0, 1.2))
+	spring = _full
 
 
 # every fish pulls harder than the one before, without end
@@ -75,7 +91,7 @@ func vigor() -> float:
 
 # how much of the patience with a slack or a tight line is used up
 func slack() -> float:
-	return clampf(_slack / SLACK_TIME, 0.0, 1.0)
+	return clampf(_slack / (SLACK_TIME * mercy_scale), 0.0, 1.0)
 
 
 func is_airborne() -> bool:
@@ -98,9 +114,9 @@ func step(delta: float, speed: float) -> Result:
 	match mood:
 		Mood.RUNNING:
 			spring = maxf(spring - delta * (0.8 + tension * 0.4), 0.0)
-			pull = _spec.pull * power(_met) * (0.8 + 0.2 * vigor())
+			pull = _spec.pull * power(_met) * pull_scale * (0.8 + 0.2 * vigor())
 			gain = 0.52
-			line += _spec.rush * (1.0 + _met * 0.015) * delta
+			line += _spec.rush * rush_scale * (1.0 + _met * 0.015) * delta
 			bearing = clampf(bearing + _swerve * delta, -SPREAD, SPREAD)
 			if absf(bearing) == SPREAD:
 				_swerve = -_swerve
@@ -113,9 +129,9 @@ func step(delta: float, speed: float) -> Result:
 
 	_over = _over + delta if tension > 1.0 else 0.0
 	_slack = _slack + delta if tension < SLACK else maxf(_slack - delta * 3.0, 0.0)
-	if _over > snap_time(_met):
+	if _over > snap_time(_met) * mercy_scale:
 		return Result.SNAPPED
-	if _slack > SLACK_TIME:
+	if _slack > SLACK_TIME * mercy_scale:
 		return Result.SLIPPED
 	if line > MAX_LINE:
 		return Result.SPOOLED
@@ -147,7 +163,7 @@ func _change_mood() -> void:
 				_mood_left = 1.0
 				return
 			mood = Mood.WINDING
-			_mood_left = wind_time(_met)
+			_mood_left = wind_time(_met) * wind_scale
 		Mood.WINDING:
 			_swerve = randf_range(0.08, 0.3) * (1.0 if randf() < 0.5 else -1.0)
 			if randf() < _spec.leaps:
@@ -159,7 +175,7 @@ func _change_mood() -> void:
 			_run()
 		Mood.RUNNING:
 			mood = Mood.RESTING
-			_mood_left = _spec.rest * randf_range(0.8, 1.25) / (1.0 + _met * 0.012)
+			_mood_left = _spec.rest * rest_scale * randf_range(0.8, 1.25) / (1.0 + _met * 0.012)
 
 
 func _run() -> void:

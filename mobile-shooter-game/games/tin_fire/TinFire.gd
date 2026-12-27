@@ -157,6 +157,9 @@ func go_back() -> bool:
 	return false
 
 
+var _run_difficulty: Difficulty.Level = Difficulty.DEFAULT
+
+
 # begins in the street of the picture
 func start_run() -> void:
 	if state == State.PLAYING:
@@ -164,6 +167,8 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	_run_difficulty = difficulty
+	blaze.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -202,8 +207,10 @@ func _begin() -> void:
 func _raise(at: float) -> void:
 	blaze.setup(houses)
 	var blows := 0.0
-	if houses >= WIND_FROM:
-		blows = minf((houses - WIND_FROM + 2) * WIND_EACH, 1.0) * randf_range(0.6, 1.0) * (1.0 if randf() < 0.5 else -1.0)
+	var wind_from := int(Difficulty.pick(_run_difficulty, 4, WIND_FROM, 1))
+	var wind_each := float(Difficulty.pick(_run_difficulty, 0.1, WIND_EACH, 0.22))
+	if houses >= wind_from:
+		blows = minf((houses - wind_from + 2) * wind_each, 1.0) * randf_range(0.6, 1.0) * (1.0 if randf() < 0.5 else -1.0)
 	hose.setup(blaze.size, blows)
 	var place := street.mix_at(at)
 	_views[_now].raise(FirePlaces.ALL[place[1]].style, blaze.size, at)

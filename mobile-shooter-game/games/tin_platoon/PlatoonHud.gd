@@ -21,6 +21,10 @@ var _boss_box: VBoxContainer
 var _boss_bar: MeterBar
 var _hurt := 0.0
 var _draft_opened_at := 0
+var _last_score := -1
+var _last_wave := -1
+var _last_dist := -1
+var _last_hurt := -1.0
 
 @onready var _game: TinPlatoon = owner
 
@@ -37,10 +41,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_pips.set_hp(_game.player.hp, _game.player.max_hp)
-	_score.text = "%06d" % _game.score()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
 	# shorter once the score needs the room
-	_wave.text = ("WAVE %d" if _game.wave < 100 else "W%d") % _game.wave
-	_distance.text = "%d M" % int(_game.distance)
+	if _game.wave != _last_wave:
+		_last_wave = _game.wave
+		_wave.text = ("WAVE %d" if _game.wave < 100 else "W%d") % _game.wave
+	var dist := int(_game.distance)
+	if dist != _last_dist:
+		_last_dist = dist
+		_distance.text = "%d M" % dist
 	_wave_bar.set_ratio(_game.wave_progress())
 
 	var boss := _game.commander
@@ -52,10 +64,15 @@ func _process(delta: float) -> void:
 	var danger := 0.0
 	if _game.is_simulating() and _game.player.hp <= LOW_HP:
 		danger = 0.4 + 0.2 * sin(Time.get_ticks_msec() * 0.008)
-	_console.set_hurt(maxf(_hurt, danger))
-	_led.color = Color("3ddc6a")
+	var hurt_now := maxf(_hurt, danger)
+	if not is_equal_approx(hurt_now, _last_hurt):
+		_last_hurt = hurt_now
+		_console.set_hurt(hurt_now)
+	var led_col := Color("3ddc6a")
 	if danger > 0.0:
-		_led.color = Color("ff3b30") if danger > 0.4 else Color("6a1512")
+		led_col = Color("ff3b30") if danger > 0.4 else Color("6a1512")
+	if _led.color != led_col:
+		_led.color = led_col
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

@@ -163,6 +163,7 @@ func start_run() -> void:
 	pad.power.notch = Airlift.HOVER
 	audio.play(&"upgrade")
 	vfx.reset()
+	lift.apply_difficulty(difficulty)
 	_begin()
 	phase = Phase.LAYING
 	water.restart(lift.s)
@@ -258,7 +259,7 @@ func _on_bumped(_force: float, is_water: bool) -> void:
 	_trauma = 1.0
 	_sound(&"splash" if is_water else &"crash")
 	_sound(&"hurt")
-	noted.emit("FUEL -%d" % roundi(Airlift.BUMP_COST))
+	noted.emit("FUEL -%d" % roundi(lift.bump_cost))
 
 
 func _splash(x: float, s: float) -> void:

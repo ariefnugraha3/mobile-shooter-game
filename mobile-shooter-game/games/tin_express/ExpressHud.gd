@@ -24,6 +24,11 @@ var _curtain: ColorRect
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_time := -1
+var _last_dist := -1
+var _last_speed := -1
+var _last_limit := -1
 
 @onready var _game: TinExpress = owner
 
@@ -67,18 +72,34 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.railway.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.railway.place_name())
 	var to_stop := maxf(_game.to_stop(), 0.0)
 	_progress.set_ratio(1.0 - to_stop / TinExpress.LEG.y)
-	_time.text = "%d" % ceili(_game.time_left)
-	_time.add_theme_color_override("font_color", UiStyle.RED if _game.time_left < TinExpress.TICK_FROM else UiStyle.AMBER)
-	_distance.text = "%d M" % roundi(to_stop) if _game.phase == TinExpress.Phase.RUNNING else ""
+	var secs := ceili(_game.time_left)
+	if secs != _last_time:
+		_last_time = secs
+		_time.text = "%d" % secs
+	set_label_color(_time, UiStyle.RED if _game.time_left < TinExpress.TICK_FROM else UiStyle.AMBER)
+	if _game.phase == TinExpress.Phase.RUNNING:
+		var dist := roundi(to_stop)
+		if dist != _last_dist:
+			_last_dist = dist
+			_distance.text = "%d M" % dist
+	elif _last_dist != -1:
+		_last_dist = -1
+		_distance.text = ""
 	_hats.show_hats(_game.crowd.hats_on(), _game.crowd.aboard().size())
 	_calm.fill = UiStyle.RED if _game.unease > 0.5 else UiStyle.AMBER
 	_calm.set_ratio(_game.unease)
 	_calm.visible = _game.unease > 0.02
-	_speed.text = "%d" % roundi(_game.speed * 5.0)
+	var kmh := roundi(_game.speed * 5.0)
+	if kmh != _last_speed:
+		_last_speed = kmh
+		_speed.text = "%d" % kmh
 	_show_controls_status()
 	_show_hint()
 	_popup_left -= delta
@@ -112,25 +133,28 @@ func _show_controls_status() -> void:
 			spd_col = UiStyle.AMBER
 		elif _game.speed > 1.0:
 			spd_col = GOOD_GREEN
-	_speed.add_theme_color_override("font_color", spd_col)
+	set_label_color(_speed, spd_col)
 
 	var show_limit := is_running and limit_now < TinExpress.TOP[-1] - 0.5
 	_limit.visible = show_limit
 	if show_limit:
-		_limit.text = "MAX %d" % roundi(limit_now * 5.0)
-		_limit.add_theme_color_override("font_color", UiStyle.RED if _game.speed > limit_now else UiStyle.AMBER)
+		var lim_kmh := roundi(limit_now * 5.0)
+		if lim_kmh != _last_limit:
+			_last_limit = lim_kmh
+			_limit.text = "MAX %d" % lim_kmh
+		set_label_color(_limit, UiStyle.RED if _game.speed > limit_now else UiStyle.AMBER)
 
 	_gas_tag.visible = is_running
 	if is_running:
 		if gas > 0:
-			_gas_tag.text = Loc.t(&"exp_gas_up")
-			_gas_tag.add_theme_color_override("font_color", UiStyle.AMBER)
+			set_label(_gas_tag, Loc.t(&"exp_gas_up"))
+			set_label_color(_gas_tag, UiStyle.AMBER)
 		elif gas < 0:
-			_gas_tag.text = Loc.t(&"exp_gas_down")
-			_gas_tag.add_theme_color_override("font_color", UiStyle.RED)
+			set_label(_gas_tag, Loc.t(&"exp_gas_down"))
+			set_label_color(_gas_tag, UiStyle.RED)
 		else:
-			_gas_tag.text = Loc.t(&"exp_gas_ok")
-			_gas_tag.add_theme_color_override("font_color", GOOD_GREEN)
+			set_label(_gas_tag, Loc.t(&"exp_gas_ok"))
+			set_label_color(_gas_tag, GOOD_GREEN)
 
 	var show_brake := is_running and (_game.brake > 0.02 or brk != 99)
 	_brake_bar.visible = show_brake
@@ -140,17 +164,17 @@ func _show_controls_status() -> void:
 	if _brake_tag.visible:
 		match brk:
 			-2:
-				_brake_tag.text = Loc.t(&"exp_brake_hard")
-				_brake_tag.add_theme_color_override("font_color", UiStyle.RED)
+				set_label(_brake_tag, Loc.t(&"exp_brake_hard"))
+				set_label_color(_brake_tag, UiStyle.RED)
 			-1:
-				_brake_tag.text = Loc.t(&"exp_brake_less")
-				_brake_tag.add_theme_color_override("font_color", UiStyle.AMBER)
+				set_label(_brake_tag, Loc.t(&"exp_brake_less"))
+				set_label_color(_brake_tag, UiStyle.AMBER)
 			0:
-				_brake_tag.text = Loc.t(&"exp_brake_ok")
-				_brake_tag.add_theme_color_override("font_color", GOOD_GREEN)
+				set_label(_brake_tag, Loc.t(&"exp_brake_ok"))
+				set_label_color(_brake_tag, GOOD_GREEN)
 			_:
-				_brake_tag.text = Loc.t(&"exp_brake_more")
-				_brake_tag.add_theme_color_override("font_color", UiStyle.RED)
+				set_label(_brake_tag, Loc.t(&"exp_brake_more"))
+				set_label_color(_brake_tag, UiStyle.RED)
 
 
 # what to do right now, until it should be known. an animal is always pointed out
@@ -177,9 +201,8 @@ func _show_hint() -> void:
 		elif _game.to_stop() < 90.0:
 			text = "BRAKE WHEN THE BAR\nREACHES THE BOX"
 	_hint.visible = text != ""
-	if _hint.text != text:
-		_hint.text = text
-	_hint.add_theme_color_override("font_color", color)
+	set_label(_hint, text)
+	set_label_color(_hint, color)
 
 
 func _build_strip() -> void:

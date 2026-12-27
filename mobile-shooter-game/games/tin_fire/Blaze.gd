@@ -59,8 +59,23 @@ var lost := 0
 var limit := 3
 var is_over := false
 var clock := 0.0
+var pace_scale := 1.0
+var cooling := COOLING
+var dry_time := DRY_TIME
+var spare := SPARE
+var min_limit := 3
+var spark_delta := 0
 
 var _next_spark := 0.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	pace_scale = float(Difficulty.pick(level, 0.75, 1.0, 1.3))
+	cooling = float(Difficulty.pick(level, 1.75, COOLING, 1.05))
+	dry_time = float(Difficulty.pick(level, 9.0, DRY_TIME, 5.5))
+	spare = float(Difficulty.pick(level, 0.45, SPARE, 0.25))
+	min_limit = int(Difficulty.pick(level, 4, 3, 2))
+	spark_delta = int(Difficulty.pick(level, -1, 0, 1))
 
 
 func setup(which: int) -> void:
@@ -74,10 +89,10 @@ func setup(which: int) -> void:
 			one.floor = floor_number
 			windows.append(one)
 	lost = 0
-	limit = maxi(3, roundi(windows.size() * SPARE))
+	limit = maxi(min_limit, roundi(windows.size() * spare))
 	is_over = false
 	clock = 0.0
-	sparks = 6 + which
+	sparks = maxi(6 + which + spark_delta, 4)
 	_next_spark = 0.4
 	for i in mini((which + 1) / 2, 4):
 		var home: Pane = windows.pick_random()
@@ -100,7 +115,7 @@ static func plan(which: int) -> Vector2i:
 
 
 func pace() -> float:
-	return PACE + number * FASTER
+	return (PACE + number * FASTER) * pace_scale
 
 
 func at(column: int, floor_number: int) -> Pane:
@@ -123,7 +138,7 @@ func step(delta: float, hit: Vector2, is_wet: bool) -> void:
 		return
 	clock += delta
 	for one in windows:
-		one.wet = maxf(one.wet - delta / DRY_TIME, 0.0)
+		one.wet = maxf(one.wet - delta / dry_time, 0.0)
 		if is_wet:
 			var near := 1.0 - smoothstep(0.35, REACH, Vector2(one.column, one.floor).distance_to(hit))
 			if near > 0.0:
@@ -149,7 +164,7 @@ func _soak(one: Pane, near: float, delta: float) -> void:
 	one.wet = minf(one.wet + near * delta * 2.0, 1.0)
 	if one.heat <= 0.0:
 		return
-	one.heat -= near * delta * COOLING
+	one.heat -= near * delta * cooling
 	if one.heat <= 0.0:
 		one.heat = 0.0
 		put_out.emit(one)

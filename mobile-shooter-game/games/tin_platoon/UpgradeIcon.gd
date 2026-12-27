@@ -3,8 +3,9 @@ extends Control
 
 var id: StringName:
 	set(value):
-		id = value
-		queue_redraw()
+		if id != value:
+			id = value
+			queue_redraw()
 
 
 # drawn on a 64x64 grid at half size, centred in the control

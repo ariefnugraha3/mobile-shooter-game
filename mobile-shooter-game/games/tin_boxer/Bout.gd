@@ -60,6 +60,13 @@ var flinch := 0.0
 # blows in this series, and whether it is being wound up for them right now
 var count := 0
 var is_winding := false
+var tell_scale := 1.0
+var open_scale := 1.0
+var rest_scale := 1.0
+var faster_scale := 1.0
+var tough_scale := 1.0
+var feint_scale := 1.0
+var clank_cost := 0.3
 
 var _landed: Array[bool] = [true, true]
 var _guard_age := 9.0
@@ -67,10 +74,20 @@ var _good := 0
 var _will_feint := false
 
 
+func apply_difficulty(level: Difficulty.Level) -> void:
+	tell_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.82))
+	open_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.82))
+	rest_scale = float(Difficulty.pick(level, 1.2, 1.0, 0.85))
+	faster_scale = float(Difficulty.pick(level, 0.7, 1.0, 1.35))
+	tough_scale = float(Difficulty.pick(level, 0.8, 1.0, 1.25))
+	feint_scale = float(Difficulty.pick(level, 0.5, 1.0, 1.35))
+	clank_cost = float(Difficulty.pick(level, 0.15, 0.3, 0.45))
+
+
 func setup(which: int) -> void:
 	number = which
 	foe = Foes.at(which)
-	most_health = roundf((TOUGH + which * TOUGHER) * foe.tough)
+	most_health = maxf(roundf((TOUGH + which * TOUGHER) * foe.tough * tough_scale), 3.0)
 	health = most_health
 	mood = Mood.COMING
 	clock = 0.0
@@ -83,11 +100,11 @@ func setup(which: int) -> void:
 
 
 func pressure(span: Vector2) -> float:
-	return lerpf(span.y, span.x, exp(-number / EASE)) / (1.0 + number * FASTER)
+	return lerpf(span.y, span.x, exp(-number / EASE)) / (1.0 + number * FASTER * faster_scale)
 
 
 func tell_time() -> float:
-	return pressure(TELL) * foe.tell
+	return pressure(TELL) * foe.tell * tell_scale
 
 
 # 0 to 1 through the mood it is in
@@ -139,7 +156,7 @@ func step(delta: float) -> void:
 			if _will_feint and clock >= length * TURN_AT:
 				_will_feint = false
 				side = _other(side)
-				length = maxf(length * TURN_LEFT, 0.38)
+				length = maxf(length * TURN_LEFT, 0.32 if tell_scale < 1.0 else 0.38)
 				clock = 0.0
 				feinted.emit(side)
 			elif clock >= length:
@@ -161,7 +178,7 @@ func _enter(next: Mood, seconds: float) -> void:
 
 
 func _rest(times: float) -> void:
-	_enter(Mood.RESTING, pressure(REST) * times)
+	_enter(Mood.RESTING, pressure(REST) * rest_scale * times)
 	is_winding = true
 	_wind_up()
 
@@ -183,7 +200,7 @@ func _aim() -> void:
 	is_winding = false
 	# within a series the next one comes sooner
 	_enter(Mood.AIMING, tell_time() * (1.0 if series.size() == count - 1 else 0.82))
-	_will_feint = randf() < foe.feint
+	_will_feint = randf() < minf(foe.feint * feint_scale, 0.85)
 	aimed.emit(side)
 
 
@@ -205,7 +222,7 @@ func _arrive() -> void:
 		# the more were blocked, the longer it stands there
 		cover = 1 if randf() < 0.5 else -1
 		streak = 0
-		_enter(Mood.OPEN, pressure(OPEN) * lerpf(0.45, 1.0, float(_good) / count))
+		_enter(Mood.OPEN, pressure(OPEN) * open_scale * lerpf(0.45, 1.0, float(_good) / count))
 		opened.emit(length)
 
 
@@ -213,7 +230,7 @@ func _land(which: int) -> void:
 	if mood != Mood.OPEN or which == cover:
 		# it takes a moment off when it was open
 		if mood == Mood.OPEN:
-			clock += 0.3
+			clock += clank_cost
 			streak = 0
 		clanked.emit(which)
 		return

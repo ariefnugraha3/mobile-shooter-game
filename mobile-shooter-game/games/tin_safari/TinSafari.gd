@@ -189,6 +189,7 @@ func start_run() -> void:
 	pad.zoom = 0.0
 	audio.play(&"upgrade")
 	vfx.reset()
+	safari.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -316,7 +317,7 @@ func _on_developed(photo: Safari.Photo) -> void:
 func _on_missed() -> void:
 	_sound(&"clank", 0.8)
 	_hurt = 0.6
-	noted.emit("TOO LATE -%d FILM" % Safari.LATE_COST, false)
+	noted.emit("TOO LATE -%d FILM" % safari.late_cost, false)
 
 
 func _on_finished() -> void:

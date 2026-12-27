@@ -13,6 +13,15 @@ const EASE_SAFES := 11.0
 const TIGHTEN := 0.022
 
 var left := START
+var drain_scale := 1.0
+var gain_scale := 1.0
+var seen_cost := SEEN_COST
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	drain_scale = float(Difficulty.pick(level, 0.82, 1.0, 1.18))
+	gain_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.82))
+	seen_cost = float(Difficulty.pick(level, 6.0, SEEN_COST, 13.0))
 
 
 func reset() -> void:
@@ -30,7 +39,7 @@ func wind(seconds: float) -> void:
 # true when it has just run down
 func step(delta: float) -> bool:
 	var was_running := left > 0.0
-	left = maxf(left - delta, 0.0)
+	left = maxf(left - delta * drain_scale, 0.0)
 	return was_running and left == 0.0
 
 

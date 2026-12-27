@@ -170,6 +170,7 @@ func start_run() -> void:
 	audio.play(&"upgrade")
 	vfx.reset()
 	_set_state(State.PLAYING)
+	line.apply_difficulty(difficulty)
 	_begin()
 	_start_music()
 
@@ -207,6 +208,7 @@ func start_sync() -> void:
 
 func end_sync() -> void:
 	audio.music.clear()
+	line.apply_difficulty(Difficulty.DEFAULT)
 	_begin()
 	_set_state(State.MENU)
 

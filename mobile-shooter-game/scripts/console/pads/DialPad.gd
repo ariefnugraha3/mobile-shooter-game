@@ -15,8 +15,9 @@ var _mark := EyeMark.new()
 class EyeMark extends Control:
 	var color := Color.WHITE:
 		set(value):
-			color = value
-			queue_redraw()
+			if color != value:
+				color = value
+				queue_redraw()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -30,8 +31,8 @@ class EyeMark extends Control:
 		for i in 13:
 			lid.append(middle + Vector2(36.0 - i * 6.0, 20.0 * sin(PI * i / 12.0)))
 		draw_polyline(lid, color, 7.0, true)
-		draw_circle(middle, 9.0, color)
-		draw_line(middle + Vector2(-26, 30), middle + Vector2(26, -30), color, 8.0, true)
+		draw_circle(middle, 9.0, color, true, -1.0, true)
+		draw_polyline(PackedVector2Array([middle + Vector2(-26, 30), middle + Vector2(26, -30)]), color, 8.0, true)
 
 
 func _init() -> void:

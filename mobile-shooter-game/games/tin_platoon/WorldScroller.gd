@@ -279,7 +279,7 @@ func _set_mood() -> void:
 
 func _build_air() -> void:
 	_air.emitting = false
-	_air.amount = 40
+	_air.amount = maxi(8, roundi(40 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 3.0
 	_air.mesh = MeshFactory.cube(0.08)
 	_air.material_override = MaterialFactory.unshaded_vertex()

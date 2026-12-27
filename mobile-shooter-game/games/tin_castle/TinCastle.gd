@@ -157,6 +157,7 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	siege.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 

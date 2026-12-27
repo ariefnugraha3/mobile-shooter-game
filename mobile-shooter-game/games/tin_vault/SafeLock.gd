@@ -31,14 +31,29 @@ var gap := 1.0
 var reach := 7.0
 # 0 to 1
 var held := 0.0
+var gap_scale := 1.0
+var hold_time := HOLD_TIME
+var worn_from := WORN_FROM
+var start_tumblers := 2
+var tumbler_step := 3
+var max_tumblers := MOST
 
 var _speed := 0.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	gap_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.82))
+	hold_time = float(Difficulty.pick(level, 0.34, HOLD_TIME, 0.5))
+	worn_from = int(Difficulty.pick(level, 9, WORN_FROM, 3))
+	start_tumblers = int(Difficulty.pick(level, 2, 2, 3))
+	tumbler_step = int(Difficulty.pick(level, 4, 3, 2))
+	max_tumblers = int(Difficulty.pick(level, 5, MOST, MOST))
 
 
 # after this many safes
 func setup(after: int) -> void:
 	var ease := exp(-after / EASE_SAFES)
-	gap = lerpf(GAP.y, GAP.x, ease)
+	gap = lerpf(GAP.y, GAP.x, ease) * gap_scale
 	reach = lerpf(REACH.y, REACH.x, ease)
 	numbers.clear()
 	worn.clear()
@@ -47,9 +62,10 @@ func setup(after: int) -> void:
 	held = 0.0
 	var way := 1.0 if randi() % 2 else -1.0
 	var here := 0.0
-	for i in count_for(after):
+	var count := mini(start_tumblers + (after + 1) / tumbler_step, max_tumblers)
+	for i in count:
 		var far := randf_range(NEAREST, FARTHEST)
-		if after >= WORN_FROM and far > 11.0 and randf() < 0.5:
+		if after >= worn_from and far > 11.0 and randf() < 0.5:
 			worn.append(here + way * far * 0.45)
 		here += way * far
 		numbers.append(here)
@@ -73,13 +89,13 @@ func step(delta: float, turned: float, is_felt := true) -> bool:
 	if is_open():
 		return false
 	if is_on() and _speed < STILL:
-		held += delta / HOLD_TIME
+		held += delta / hold_time
 		if held >= 1.0:
 			held = 0.0
 			done += 1
 			return true
 	else:
-		held = maxf(held - delta / HOLD_TIME * 2.0, 0.0)
+		held = maxf(held - delta / hold_time * 2.0, 0.0)
 	return false
 
 

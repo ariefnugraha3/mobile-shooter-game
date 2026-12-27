@@ -90,14 +90,39 @@ var pitch := 0.0
 var zoom := 0.0
 var is_calm := false
 var is_over := false
+var start_film := FILM
+var film_most := FILM_MOST
+var late_cost := LATE_COST
+var card_base := CARD_TIME
+var hurry := HURRY
+var act_base := ACT_TIME
+var shorter := SHORTER
+var act_least := ACT_LEAST
+var acts_from := ACTS_FROM
+var pace := PACE
+var livelier := LIVELIER
 
 var _reload := 0.0
 var _pause := 0.0
 var _last_wish := -1
 
 
+func apply_difficulty(level: Difficulty.Level) -> void:
+	start_film = int(Difficulty.pick(level, 14, FILM, 8))
+	film_most = int(Difficulty.pick(level, 16, FILM_MOST, 10))
+	late_cost = int(Difficulty.pick(level, 2, LATE_COST, 4))
+	card_base = float(Difficulty.pick(level, 20.0, CARD_TIME, 11.5))
+	hurry = float(Difficulty.pick(level, 0.03, HURRY, 0.065))
+	act_base = float(Difficulty.pick(level, 2.5, ACT_TIME, 1.45))
+	shorter = float(Difficulty.pick(level, 0.008, SHORTER, 0.018))
+	act_least = float(Difficulty.pick(level, 0.9, ACT_LEAST, 0.45))
+	acts_from = int(Difficulty.pick(level, 5, ACTS_FROM, 1))
+	pace = float(Difficulty.pick(level, 0.55, PACE, 1.0))
+	livelier = float(Difficulty.pick(level, 0.01, LIVELIER, 0.024))
+
+
 func reset(with: Array) -> void:
-	film = FILM
+	film = start_film
 	cards = 0
 	printed = 0
 	streak = 0
@@ -145,7 +170,7 @@ func step(delta: float) -> void:
 		streak = 0
 		here += 1
 		_pause = 1.0
-		_take(LATE_COST)
+		_take(late_cost)
 		missed.emit()
 
 
@@ -154,15 +179,15 @@ func has_card() -> bool:
 
 
 func card_time() -> float:
-	return CARD_TIME / (1.0 + cards * HURRY)
+	return card_base / (1.0 + cards * hurry)
 
 
 func act_time(act: Act) -> float:
-	return maxf(ACT_TIME / (1.0 + cards * SHORTER), ACT_LEAST) * (1.5 if act == Act.NAP else 1.0)
+	return maxf(act_base / (1.0 + cards * shorter), act_least) * (1.5 if act == Act.NAP else 1.0)
 
 
 func lively() -> float:
-	return 1.0 + cards * LIVELIER
+	return 1.0 + cards * livelier
 
 
 func times() -> int:
@@ -214,7 +239,7 @@ func shoot() -> Photo:
 		here += 1
 		photo.film = 2 if photo.stars == 3 else 1
 		photo.gain = (30 * photo.stars + roundi(30.0 * time_left)) * times()
-		film = mini(film + photo.film, FILM_MOST)
+		film = mini(film + photo.film, film_most)
 		_pause = 0.8
 	else:
 		photo.gain = 5 * photo.stars
@@ -271,7 +296,7 @@ func _ask() -> void:
 	var others := kinds.filter(func(kind: Kind) -> bool: return kind != _last_wish)
 	wish = others.pick_random()
 	_last_wish = wish
-	wish_act = Act.ANY if cards <= ACTS_FROM else randi_range(Act.HOP, Act.NAP) as Act
+	wish_act = Act.ANY if cards <= acts_from else randi_range(Act.HOP, Act.NAP) as Act
 	time_left = 1.0
 	# nobody of that kind is in the middle of something long
 	for one in herd:
@@ -284,7 +309,7 @@ func _move(one: Animal, delta: float) -> void:
 	one.clock += delta
 	one.left -= delta
 	if one.mood == Mood.STROLL:
-		one.at.x = move_toward(one.at.x, one.goal, PACE * lively() * delta)
+		one.at.x = move_toward(one.at.x, one.goal, pace * lively() * delta)
 		if is_equal_approx(one.at.x, one.goal):
 			one.left = minf(one.left, 0.3)
 	if one.left > 0.0:

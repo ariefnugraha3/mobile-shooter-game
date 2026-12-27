@@ -32,7 +32,7 @@ const ALL: Array[Dictionary] = [
 		"near": {P.LAMP: 6, P.FENCE: 1}, "far": {P.TOWER: 5, P.SHOP: 4}, "fill": 1.0,
 	},
 	{
-		"name": "SNOW YARD", "sun": Color(0.96, 0.97, 1.0), "ambient": Color(0.77, 0.81, 0.89), "air": Color("dfe6ee"),
+		"name": "SNOW DEPOT", "sun": Color(0.96, 0.97, 1.0), "ambient": Color(0.77, 0.81, 0.89), "air": Color("dfe6ee"),
 		"ground": Color("9aa0a5"), "verge": Color("8b9196"), "bed": Color("6d6f73"),
 		"near": {P.SNOW_ROCK: 4, P.STUMP: 1, P.FENCE: 1}, "far": {P.SNOW_PINE: 7, P.CABIN: 2}, "fill": 0.9,
 	},

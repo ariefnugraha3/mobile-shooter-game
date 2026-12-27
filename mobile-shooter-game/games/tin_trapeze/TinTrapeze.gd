@@ -89,7 +89,7 @@ func _physics_process(delta: float) -> void:
 	delta = minf(delta, MAX_DELTA)
 	if state == State.MENU:
 		_bot.think(act, delta)
-		_run(delta, _bot.is_held, _bot.lean)
+		_run(delta, _bot.is_held)
 		if phase == Phase.QUIET or act.catches > DEMO_CATCHES:
 			_begin()
 	elif is_simulating():
@@ -99,9 +99,7 @@ func _physics_process(delta: float) -> void:
 
 func step(delta: float) -> void:
 	elapsed += delta
-	if pad.grip.is_held:
-		is_safe = false
-	_run(delta, pad.grip.is_held or is_safe, pad.grip.value)
+	_run(delta, pad.is_held())
 
 
 func is_simulating() -> bool:
@@ -118,11 +116,9 @@ func advice() -> String:
 		return ""
 	match act.mode:
 		TrapezeAct.Mode.HANG:
-			if is_safe:
-				return "HOLD THE BAR"
-			return "GREEN: LET GO!" if act.rig().speed > 0.2 and act.meeting().y < 0.55 else "SLIDE WITH THE SWING"
+			return "GREEN: TAP JUMP!" if act.rig().speed > 0.2 and act.meeting().y < act.reach * 0.65 else "WAIT FOR GREEN ARC"
 		TrapezeAct.Mode.FLY:
-			return "TOUCH TO GRAB"
+			return "TAP GRAB!"
 	return ""
 
 
@@ -151,6 +147,7 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	act.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -186,8 +183,10 @@ func _begin() -> void:
 	_place_camera()
 
 
-func _run(delta: float, is_held: bool, lean: float) -> void:
-	act.step(delta, is_held, lean)
+func _run(delta: float, is_held: bool) -> void:
+	act.step(delta, is_held)
+	if pad:
+		pad.set_flying(act.mode == TrapezeAct.Mode.FLY)
 	var ahead := act.at.x if act.mode != TrapezeAct.Mode.HANG else lerpf(act.rig().x, act.at.x, 0.62)
 	street.goal = _origin + maxf(ahead, -1.0)
 	street.step(delta)

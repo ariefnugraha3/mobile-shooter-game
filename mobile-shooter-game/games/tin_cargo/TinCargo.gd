@@ -174,7 +174,15 @@ func progress() -> float:
 
 # what is left of the time to let go
 func patience() -> float:
-	return clampf(_time_left / hook_time(level), 0.0, 1.0) if crate else 0.0
+	return clampf(_time_left / _hook_time(), 0.0, 1.0) if crate else 0.0
+
+
+func max_buoys() -> int:
+	return int(diff(4, MAX_BUOYS, 2))
+
+
+func _hook_time() -> float:
+	return hook_time(level) * float(diff(1.35, 1.0, 0.75))
 
 
 # 0 to 1, how close she is to tipping over
@@ -280,7 +288,7 @@ func _reset() -> void:
 	port = coast.place()
 	points = 0
 	level = 1
-	buoys = MAX_BUOYS
+	buoys = max_buoys()
 	ashore = 0
 	best_group = 0
 	elapsed = 0.0
@@ -366,7 +374,7 @@ func _write_manifest() -> Array[CargoDeck.Crate]:
 		# at least one pair for the next stop
 		next.stamp = (port + 1 + (0 if i < 2 or randf() < 0.25 else randi() % ahead)) % CargoPlaces.ALL.size()
 		next.width = CrateFactory.WIDTHS[randi() % CrateFactory.WIDTHS.size()]
-		next.is_heavy = level >= HEAVY_FROM and randf() < minf(0.08 + level * 0.03, 0.45)
+		next.is_heavy = level >= int(diff(5, HEAVY_FROM, 2)) and randf() < minf((0.08 + level * 0.03) * float(diff(0.65, 1.0, 1.35)), 0.6)
 		list.append(next)
 	list.shuffle()
 	return list
@@ -375,7 +383,7 @@ func _write_manifest() -> Array[CargoDeck.Crate]:
 func _hang_next() -> void:
 	crate = manifest.pop_back()
 	_age = 0.0
-	_time_left = hook_time(level)
+	_time_left = _hook_time()
 	_bot.forget()
 	ship.hang(crate)
 
@@ -421,7 +429,7 @@ func _unload() -> void:
 	_phase_left = UNLOAD_TIME
 	_sound(&"ship", 1.0 + mini(count - 2, 6) * 0.1)
 	noted.emit("+%d" % (GROUP_POINTS * count * count))
-	if count >= BUOY_GROUP and buoys < MAX_BUOYS:
+	if count >= BUOY_GROUP and buoys < max_buoys():
 		buoys += 1
 		noted.emit("LIFEBUOY!")
 
@@ -488,7 +496,7 @@ func _finish() -> void:
 func _rock(delta: float) -> void:
 	_sea = move_toward(_sea, float(phase == Phase.SAILING), delta * 0.6)
 	_wave_time += delta
-	var wave := swell(level, _sea) * (0.72 * sin(_wave_time * 1.35) + 0.28 * sin(_wave_time * 2.3 + 1.7))
+	var wave := swell(level, _sea) * float(diff(0.75, 1.0, 1.25)) * (0.72 * sin(_wave_time * 1.35) + 0.28 * sin(_wave_time * 2.3 + 1.7))
 	var hanging := WEIGHT
 	if phase == Phase.LOADING:
 		# only half of it, or a heavy crate could turn her over before it is let go
@@ -503,7 +511,7 @@ func _rock(delta: float) -> void:
 	if phase == Phase.LOST or state == State.OVER:
 		return
 	_over_limit = _over_limit + delta if absf(tilt) > LIMIT else 0.0
-	if _over_limit > LIMIT_TIME:
+	if _over_limit > float(diff(0.55, LIMIT_TIME, 0.22)):
 		_capsize("CAPSIZED")
 
 

@@ -5,9 +5,13 @@ extends SubViewport
 
 const SIZE := 58
 
+const TAN_HALF_FOV := 0.23086819
+
 var _animal := AnimalView.new()
 var _camera := Camera3D.new()
 var _clock := 0.0
+var _last_kind := -1
+var _last_act := -1
 
 
 func _init() -> void:
@@ -33,10 +37,13 @@ func _init() -> void:
 
 func show_wish(kind: Safari.Kind, act: Safari.Act, delta: float) -> void:
 	_clock += delta
-	var size_now: Vector2 = Safari.SIZES[kind]
-	var span := maxf(size_now.x, size_now.y) * (1.42 if act == Safari.Act.HOP else 1.16)
-	_camera.position = Vector3(0, size_now.y * 0.55 + 0.1, span * 0.5 / tan(deg_to_rad(13.0)))
-	_animal.take(kind)
+	if int(kind) != _last_kind or int(act) != _last_act:
+		_last_kind = int(kind)
+		_last_act = int(act)
+		var size_now: Vector2 = Safari.SIZES[kind]
+		var span := maxf(size_now.x, size_now.y) * (1.42 if act == Safari.Act.HOP else 1.16)
+		_camera.position = Vector3(0, size_now.y * 0.55 + 0.1, span * 0.5 / TAN_HALF_FOV)
+		_animal.take(kind)
 	var is_busy := act != Safari.Act.ANY
 	var lift := absf(sin(_clock * 6.5)) * 0.5 if act == Safari.Act.HOP else 0.0
 	_animal.pose(Safari.Mood.ACT if is_busy else Safari.Mood.STAND, act, _clock, 1.0, lift, delta)

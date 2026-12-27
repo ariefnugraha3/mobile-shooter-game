@@ -21,8 +21,9 @@ class FlipMark extends Control:
 	var side := 1.0
 	var color := Color.WHITE:
 		set(value):
-			color = value
-			queue_redraw()
+			if color != value:
+				color = value
+				queue_redraw()
 
 	func _init(which: float) -> void:
 		side = which
@@ -33,9 +34,9 @@ class FlipMark extends Control:
 		var middle := size * 0.5
 		var hinge := middle + Vector2(-side * 30.0, 14.0)
 		var tip := middle + Vector2(side * 32.0, -16.0)
-		draw_line(hinge, tip, color, 15.0, true)
-		draw_circle(hinge, 13.0, color)
-		draw_circle(tip, 7.5, color)
+		draw_polyline(PackedVector2Array([hinge, tip]), color, 15.0, true)
+		draw_circle(hinge, 13.0, color, true, -1.0, true)
+		draw_circle(tip, 7.5, color, true, -1.0, true)
 
 
 func _init() -> void:

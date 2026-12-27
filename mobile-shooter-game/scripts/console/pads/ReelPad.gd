@@ -15,8 +15,9 @@ var _mark := HookMark.new()
 class HookMark extends Control:
 	var color := Color.WHITE:
 		set(value):
-			color = value
-			queue_redraw()
+			if color != value:
+				color = value
+				queue_redraw()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -25,7 +26,7 @@ class HookMark extends Control:
 	func _draw() -> void:
 		var middle := size * 0.5
 		draw_arc(middle + Vector2(12, -27), 6.0, 0.0, TAU, 20, color, 5.0, true)
-		draw_line(middle + Vector2(12, -20), middle + Vector2(12, 12), color, 8.0, true)
+		draw_polyline(PackedVector2Array([middle + Vector2(12, -20), middle + Vector2(12, 12)]), color, 8.0, true)
 		draw_arc(middle + Vector2(-5, 12), 17.0, 0.0, PI, 24, color, 8.0, true)
 		draw_colored_polygon([middle + Vector2(-34, 13), middle + Vector2(-12, 13), middle + Vector2(-20, -9)], color)
 

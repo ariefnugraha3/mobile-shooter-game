@@ -47,13 +47,22 @@ var stars_lit: Array[bool] = []
 var star_flash: Array[float] = []
 var hatch := Vector2.ZERO
 var pivot_x := PIVOT_X.x
+var pivot_min := PIVOT_X.x
+var pivot_max := PIVOT_X.y
+var pivot_tables := 14.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	pivot_min = float(Difficulty.pick(level, PIVOT_X.x, PIVOT_X.x, 2.36))
+	pivot_max = float(Difficulty.pick(level, 2.48, PIVOT_X.y, 2.7))
+	pivot_tables = float(Difficulty.pick(level, 22.0, 14.0, 10.0))
 
 
 # number counts the tables climbed
 func setup(number: int, first_theme: int) -> void:
 	theme = (first_theme + number) % PinThemes.ALL.size()
 	is_mirrored = (number / PinThemes.ALL.size()) % 2 == 1
-	pivot_x = lerpf(PIVOT_X.x, PIVOT_X.y, clampf(number / 14.0, 0.0, 1.0))
+	pivot_x = lerpf(pivot_min, pivot_max, clampf(number / pivot_tables, 0.0, 1.0))
 	var entry := PinThemes.ALL[theme]
 	for list: Array in [parts, toys, stars, bumpers, slings, toys_up, stars_lit, star_flash]:
 		list.clear()

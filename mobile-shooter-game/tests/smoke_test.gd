@@ -5,7 +5,7 @@ extends SceneTree
 
 # and the cartridge each one needs
 const SECTIONS := {
-	"console": &"home", "shelf": &"home", "layout": &"tin_platoon", "multitouch": &"tin_platoon", "desktop": &"tin_platoon",
+	"console": &"home", "difficulty": &"home", "shelf": &"home", "layout": &"tin_platoon", "multitouch": &"tin_platoon", "desktop": &"tin_platoon",
 	"combat": &"tin_platoon", "draft": &"tin_platoon", "pause": &"tin_platoon", "places": &"tin_platoon",
 	"endless": &"tin_platoon", "rally": &"tin_rally", "race": &"tin_rally", "cargo": &"tin_cargo", "voyage": &"tin_cargo",
 	"angler": &"tin_angler", "fishing": &"tin_angler", "express": &"tin_express", "journey": &"tin_express",
@@ -23,7 +23,7 @@ const SECTIONS := {
 	"central": &"tin_central", "switchboard": &"tin_central",
 	"safari": &"tin_safari", "photos": &"tin_safari",
 	"rocket": &"tin_rocket", "ascent": &"tin_rocket",
-	"assets": &"home", "artstyle": &"tin_platoon", "sound": &"home",
+	"assets": &"home", "artstyle": &"tin_platoon", "sound": &"home", "android": &"home",
 }
 
 var _save_path := "user://smoke_test_%d.cfg" % OS.get_process_id()
@@ -59,7 +59,10 @@ func _run() -> void:
 		else:
 			_check(false, "unknown section " + section)
 
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
+	for cleanup_path: String in [_save_path, _save_path + ".bak"]:
+		var g_clean := ProjectSettings.globalize_path(cleanup_path)
+		if FileAccess.file_exists(cleanup_path):
+			DirAccess.remove_absolute(g_clean)
 	_main.queue_free()
 	await _frames(2)
 	# the audio thread lets go of playbacks a moment later
@@ -311,6 +314,292 @@ func _test_console() -> void:
 	save.record(&"tin_rally", 50)
 	save = SaveData.new(_save_path)
 	_check(save.best_of(&"tin_platoon") == 191 and save.best_of(&"tin_rally") == 50, "each game keeps its own high score")
+
+
+# Easy / Medium / Hard selector UI, persistence, and gameplay tuning across all 20 games
+func _test_difficulty() -> void:
+	# 1. picker fits smallest picture in every language and uses only PixelFont glyphs
+	var picker: DifficultyPicker = _console._picker
+	var bad_picker := []
+	for lang: StringName in Loc.LANGUAGES:
+		for game in Cartridges.GAMES:
+			for level in Difficulty.ALL:
+				picker.open(game.id, level, lang)
+				var need := picker._card.get_combined_minimum_size()
+				if need.x > PsxScreen.HUD_SIZE.x or need.y > PsxScreen.HUD_SIZE.y:
+					bad_picker.append("%s(%s %d %s)" % [game.title, lang, level, need])
+				for control: Control in picker.find_children("*", "Control", true, false):
+					if control is Label or control is Button:
+						var is_px: bool = control.get_theme_font("font") == PixelFont.get_font() \
+								and control.get_theme_font_size("font_size") % PixelFont.SIZE == 0
+						if not is_px or not PixelFont.supports(control.text):
+							bad_picker.append("%s %s font:%s" % [game.title, lang, control.text])
+	picker.close()
+	_check(bad_picker.is_empty(), "difficulty picker fits smallest picture in every language %s" % [bad_picker])
+
+	# 2. interactive START -> picker -> BACK / EASY / HARD + SaveData persistence + Pause badge
+	_console.shop.is_owned = true
+	await _insert(&"tin_platoon")
+	var platoon: TinPlatoon = _console.cartridge
+	var platoon_hud: GameHud = _find_hud(platoon)
+	var start_btn: TapButton = null
+	for child in platoon_hud._panels[&"menu"].get_children():
+		if child is TapButton and child.text == Loc.t(&"start"):
+			start_btn = child
+			break
+	_check(start_btn != null, "PLATOON BOXX menu has START button")
+	_click(_on_picture(start_btn), true)
+	_click(_on_picture(start_btn), false)
+	await _frames(2)
+	_check(picker.visible and _console._is_held and platoon.state == TinPlatoon.State.MAIN_MENU,
+			"tapping START opens difficulty picker and holds the game")
+	_click(_on_picture(picker._back_btn), true)
+	_click(_on_picture(picker._back_btn), false)
+	await _frames(2)
+	_check(not picker.visible and not _console._is_held and platoon.state == TinPlatoon.State.MAIN_MENU,
+			"BACK closes difficulty picker without starting")
+
+	_click(_on_picture(start_btn), true)
+	_click(_on_picture(start_btn), false)
+	await _frames(2)
+	_click(_on_picture(picker._buttons[Difficulty.Level.EASY]), true)
+	_click(_on_picture(picker._buttons[Difficulty.Level.EASY]), false)
+	await _frames(3)
+	_check(not picker.visible and platoon.state == TinPlatoon.State.PLAYING and platoon.difficulty == Difficulty.Level.EASY,
+			"picking EASY starts the run on EASY")
+	_check(platoon.player.max_hp == 14 and platoon.player.hp == 14, "PLATOON EASY starts with 14 HP (%d)" % platoon.player.hp)
+	_check(SaveData.new(_save_path).difficulty_of(&"tin_platoon") == Difficulty.Level.EASY,
+			"chosen difficulty is saved per cartridge")
+	platoon.set_paused(true)
+	await _frames(2)
+	_check(platoon_hud._diff_label != null and "EASY" in platoon_hud._diff_label.text,
+			"pause menu shows active difficulty (%s)" % platoon_hud._diff_label.text)
+	platoon.set_paused(false)
+
+	# 3. verify EASY vs MEDIUM vs HARD gameplay parameters across all 20 games
+	platoon.difficulty = Difficulty.Level.HARD
+	platoon._set_state(TinPlatoon.State.GAME_OVER)
+	platoon.start_run()
+	_check(platoon.player.max_hp == 7 and platoon.spawner.spawn_interval() < 0.85,
+			"1. tin_platoon HARD tunes HP & spawn rate (%d, %.2f)" % [platoon.player.max_hp, platoon.spawner.spawn_interval()])
+
+	await _insert(&"tin_rally")
+	var rally: TinRally = _console.cartridge
+	rally.difficulty = Difficulty.Level.EASY
+	rally.start_run()
+	var rally_easy := [rally.max_hp(), rally.time_left]
+	rally._set_state(TinRally.State.OVER)
+	rally.difficulty = Difficulty.Level.HARD
+	rally.start_run()
+	_check(rally_easy[0] == 6 and rally_easy[1] > 35.0 and rally.max_hp() == 4 and rally.time_left < 26.0,
+			"2. tin_rally tunes HP & start clock (E=%s H=[%d, %.0f])" % [rally_easy, rally.max_hp(), rally.time_left])
+
+	await _insert(&"tin_cargo")
+	var cargo: TinCargo = _console.cartridge
+	cargo.difficulty = Difficulty.Level.EASY
+	cargo.start_run()
+	var cargo_easy := [cargo.max_buoys(), cargo._hook_time()]
+	cargo._set_state(TinCargo.State.OVER)
+	cargo.difficulty = Difficulty.Level.HARD
+	cargo.start_run()
+	_check(cargo_easy[0] == 4 and cargo_easy[1] > TinCargo.HOOK_TIME and cargo.max_buoys() == 2 and cargo._hook_time() < TinCargo.HOOK_TIME,
+			"3. tin_cargo tunes buoys & hook patience (E=%s H=[%d, %.2f])" % [cargo_easy, cargo.max_buoys(), cargo._hook_time()])
+
+	await _insert(&"tin_angler")
+	var angler: TinAngler = _console.cartridge
+	var t_easy := Tussle.new(FishBook.Kind.PERCH, 0, 10.0, 0.0)
+	t_easy.apply_difficulty(Difficulty.Level.EASY)
+	var t_hard := Tussle.new(FishBook.Kind.PERCH, 0, 10.0, 0.0)
+	t_hard.apply_difficulty(Difficulty.Level.HARD)
+	angler.difficulty = Difficulty.Level.EASY
+	angler.start_run()
+	var hooks_easy := angler.max_hooks()
+	angler._set_state(TinAngler.State.OVER)
+	angler.difficulty = Difficulty.Level.HARD
+	angler.start_run()
+	_check(hooks_easy == 4 and angler.max_hooks() == 2 and t_easy.pull_scale < 1.0 and t_hard.pull_scale > 1.0,
+			"4. tin_angler tunes hooks & tussle pull (hooks %d/%d)" % [hooks_easy, angler.max_hooks()])
+
+	await _insert(&"tin_express")
+	var express: TinExpress = _console.cartridge
+	express.difficulty = Difficulty.Level.EASY
+	express.start_run()
+	var exp_easy := [express.soft_lever(), express._good_at()]
+	express._set_state(TinExpress.State.OVER)
+	express.difficulty = Difficulty.Level.HARD
+	express.start_run()
+	_check(exp_easy[0] > express.soft_lever() and exp_easy[1] > express._good_at(),
+			"5. tin_express tunes comfort & stop tolerance (E=%s H=[%.2f, %.2f])" % [exp_easy, express.soft_lever(), express._good_at()])
+
+	await _insert(&"tin_signal")
+	var sig: TinSignal = _console.cartridge
+	sig.difficulty = Difficulty.Level.EASY
+	sig.start_run()
+	var sig_easy := [sig.max_lamps(), sig.traffic.plan.siding_count, sig.traffic.speed_scale]
+	sig._set_state(TinSignal.State.OVER)
+	sig.difficulty = Difficulty.Level.HARD
+	sig.start_run()
+	_check(sig_easy[0] == 4 and sig_easy[1] == 2 and sig_easy[2] < 1.0 and sig.max_lamps() == 2 and sig.traffic.plan.siding_count == 3 and sig.traffic.speed_scale > 1.0,
+			"6. tin_signal tunes lamps, branches & roll speed (E=%s H=[%d, %d, %.2f])" % [sig_easy, sig.max_lamps(), sig.traffic.plan.siding_count, sig.traffic.speed_scale])
+
+	await _insert(&"tin_diner")
+	var diner: TinDiner = _console.cartridge
+	diner.difficulty = Difficulty.Level.EASY
+	diner.start_run()
+	var diner_easy := [diner.max_stars(), diner.kitchen.wait_scale]
+	diner._set_state(TinDiner.State.OVER)
+	diner.difficulty = Difficulty.Level.HARD
+	diner.start_run()
+	_check(diner_easy[0] == 4 and diner_easy[1] > 1.0 and diner.max_stars() == 2 and diner.kitchen.wait_scale < 1.0,
+			"7. tin_diner tunes stars & guest patience")
+
+	await _insert(&"tin_vault")
+	var vault: TinVault = _console.cartridge
+	vault.difficulty = Difficulty.Level.EASY
+	vault.start_run()
+	var vault_easy := [vault.clock.drain_scale, vault.lock.gap, vault.watch.rest_scale]
+	vault._set_state(TinVault.State.OVER)
+	vault.difficulty = Difficulty.Level.HARD
+	vault.start_run()
+	_check(vault_easy[0] < vault.clock.drain_scale and vault_easy[1] > vault.lock.gap and vault_easy[2] > vault.watch.rest_scale,
+			"8. tin_vault tunes spring drain, dial tolerance & watchman pace")
+
+	await _insert(&"tin_copter")
+	var copter: TinCopter = _console.cartridge
+	copter.difficulty = Difficulty.Level.EASY
+	copter.start_run()
+	var copter_easy := [copter.lift.burn_scale, copter.lift.bump_cost, copter.lift.town.flood_scale]
+	copter._set_state(TinCopter.State.OVER)
+	copter.difficulty = Difficulty.Level.HARD
+	copter.start_run()
+	_check(copter_easy[0] < copter.lift.burn_scale and copter_easy[1] < copter.lift.bump_cost and copter_easy[2] < copter.lift.town.flood_scale,
+			"9. tin_copter tunes fuel burn, bump cost & flood speed")
+
+	await _insert(&"tin_pinball")
+	var pin: TinPinball = _console.cartridge
+	pin.difficulty = Difficulty.Level.EASY
+	pin.start_run()
+	var pin_easy := [pin.max_balls(), pin.run().pull, pin.table().pivot_x]
+	pin._set_state(TinPinball.State.OVER)
+	pin.difficulty = Difficulty.Level.HARD
+	pin.start_run()
+	_check(pin_easy[0] == 4 and pin.max_balls() == 2 and pin_easy[1] < pin.run().pull and pin.table().pivot_x >= PinTable.PIVOT_X.x,
+			"10. tin_pinball tunes balls, slope pull & flipper gap safely")
+
+	await _insert(&"tin_marble")
+	var mbl: TinMarble = _console.cartridge
+	mbl.difficulty = Difficulty.Level.EASY
+	mbl.start_run()
+	var mbl_easy := [mbl.clock.left, mbl.clock.fall_cost, mbl.marble.course.hazard_scale]
+	mbl._set_state(TinMarble.State.OVER)
+	mbl.difficulty = Difficulty.Level.HARD
+	mbl.start_run()
+	_check(mbl_easy[0] > mbl.clock.left and mbl_easy[1] < mbl.clock.fall_cost and mbl_easy[2] < mbl.marble.course.hazard_scale,
+			"11. tin_marble tunes clock, fall penalty & hazard speed")
+
+	await _insert(&"tin_boxer")
+	var bxr: TinBoxer = _console.cartridge
+	bxr.difficulty = Difficulty.Level.EASY
+	bxr.start_run()
+	var bxr_easy := [bxr.max_bolts(), bxr.bout.tell_time(), bxr.bout.most_health]
+	bxr._set_state(TinBoxer.State.OVER)
+	bxr.difficulty = Difficulty.Level.HARD
+	bxr.start_run()
+	_check(bxr_easy[0] == 8 and bxr.max_bolts() == 6 and bxr_easy[1] > bxr.bout.tell_time() and bxr_easy[2] < bxr.bout.most_health,
+			"12. tin_boxer tunes bolts, telegraph & foe health")
+
+	await _insert(&"tin_fire")
+	var fire: TinFire = _console.cartridge
+	fire.difficulty = Difficulty.Level.EASY
+	fire.start_run()
+	var fire_easy := [fire.blaze.pace(), fire.blaze.cooling, fire.blaze.limit]
+	fire._set_state(TinFire.State.OVER)
+	fire.difficulty = Difficulty.Level.HARD
+	fire.start_run()
+	_check(fire_easy[0] < fire.blaze.pace() and fire_easy[1] > fire.blaze.cooling and fire_easy[2] > fire.blaze.limit,
+			"13. tin_fire tunes fire pace, water cooling & window limit")
+
+	await _insert(&"tin_castle")
+	var castle: TinCastle = _console.cartridge
+	castle.difficulty = Difficulty.Level.EASY
+	castle.start_run()
+	var castle_easy := [castle.siege.speed(), castle.siege.harm_scale, castle.siege.repair]
+	castle._set_state(TinCastle.State.OVER)
+	castle.difficulty = Difficulty.Level.HARD
+	castle.start_run()
+	_check(castle_easy[0] < castle.siege.speed() and castle_easy[1] < castle.siege.harm_scale and castle_easy[2] > castle.siege.repair,
+			"14. tin_castle tunes horde speed, damage & gate repair")
+
+	await _insert(&"tin_beat")
+	var beat: TinBeat = _console.cartridge
+	beat.difficulty = Difficulty.Level.EASY
+	beat.start_run()
+	var beat_easy := [beat.line.good_at, beat.line.parade, beat.line.miss_cost]
+	beat._set_state(TinBeat.State.OVER)
+	beat.difficulty = Difficulty.Level.HARD
+	beat.start_run()
+	_check(beat_easy[0] > beat.line.good_at and beat_easy[1] > beat.line.parade and beat_easy[2] < beat.line.miss_cost,
+			"15. tin_beat tunes timing window, parade size & miss cost")
+
+	await _insert(&"tin_kite")
+	var kite: TinKite = _console.cartridge
+	kite.difficulty = Difficulty.Level.EASY
+	kite.start_run()
+	var kite_easy := [kite.duel.bite, kite.duel.harm, kite.duel.warn_time]
+	kite._set_state(TinKite.State.OVER)
+	kite.difficulty = Difficulty.Level.HARD
+	kite.start_run()
+	_check(kite_easy[0] > kite.duel.bite and kite_easy[1] < kite.duel.harm and kite_easy[2] > kite.duel.warn_time,
+			"16. tin_kite tunes cut bite, string damage & rival warning")
+
+	await _insert(&"tin_trapeze")
+	var trap: TinTrapeze = _console.cartridge
+	trap.difficulty = Difficulty.Level.EASY
+	trap.start_run()
+	var trap_easy := [trap.act.reach, trap.act.drain(), trap.act.fall_cost]
+	trap._set_state(TinTrapeze.State.OVER)
+	trap.difficulty = Difficulty.Level.HARD
+	trap.start_run()
+	_check(trap_easy[0] > trap.act.reach and trap_easy[1] < trap.act.drain() and trap_easy[2] < trap.act.fall_cost,
+			"17. tin_trapeze tunes catch reach, cheer drain & fall cost")
+
+	await _insert(&"tin_central")
+	var cent: TinCentral = _console.cartridge
+	cent.difficulty = Difficulty.Level.EASY
+	cent.start_run()
+	var cent_easy := [cent.exchange.max_fuses, cent.exchange.patience_time(), cent.exchange.wrong_cost]
+	cent._set_state(TinCentral.State.OVER)
+	cent.difficulty = Difficulty.Level.HARD
+	cent.start_run()
+	_check(cent_easy[0] == 5 and cent.exchange.max_fuses == 4 and cent_easy[1] > cent.exchange.patience_time() and cent_easy[2] < cent.exchange.wrong_cost,
+			"18. tin_central tunes fuses, patience & wrong-number cost")
+
+	await _insert(&"tin_safari")
+	var saf: TinSafari = _console.cartridge
+	saf.difficulty = Difficulty.Level.EASY
+	saf.start_run()
+	var saf_easy := [saf.safari.film, saf.safari.card_time(), saf.safari.late_cost]
+	saf._set_state(TinSafari.State.OVER)
+	saf.difficulty = Difficulty.Level.HARD
+	saf.start_run()
+	_check(saf_easy[0] == 14 and saf.safari.film == 8 and saf_easy[1] > saf.safari.card_time() and saf_easy[2] < saf.safari.late_cost,
+			"19. tin_safari tunes film stock, card timer & late penalty")
+
+	await _insert(&"tin_rocket")
+	var rock: TinRocket = _console.cartridge
+	rock.difficulty = Difficulty.Level.EASY
+	rock.start_run()
+	var rock_easy := [rock.cockpit.pace(), rock.cockpit.wear, rock.cockpit.wake_scale]
+	rock._set_state(TinRocket.State.OVER)
+	rock.difficulty = Difficulty.Level.HARD
+	rock.start_run()
+	_check(rock_easy[0] < rock.cockpit.pace() and rock_easy[1] < rock.cockpit.wear and rock_easy[2] > rock.cockpit.wake_scale,
+			"20. tin_rocket tunes gauge drift, hull wear & wake schedule")
+
+	# restore MEDIUM defaults in save so subsequent sections start on MEDIUM
+	for game in Cartridges.GAMES:
+		_console.save.set_difficulty(game.id, Difficulty.DEFAULT)
+	_console.shop.is_owned = false
 
 
 # the cabinet with all the games it is meant for
@@ -1427,18 +1716,21 @@ func _test_signal() -> void:
 			"starts easy with 2 branches and 1 switch")
 	await _frames(2)
 
-	# verify progressive growth: 2 -> 3 -> 4 -> 5 branches (1 -> 2 -> 3 -> 4 switches)
+	# verify gradual progressive growth: 2 yards per tier (2,2 -> 3,3 -> 4,4 -> 5 branches)
 	var progression: Array[int] = [game.traffic.plan.siding_count]
 	var switch_counts: Array[int] = [pad.active_count]
-	for step_idx in 3:
+	for step_idx in TinSignal.YARDS_PER_TIER * (YardPlan.SIDINGS - YardPlan.MIN_SIDINGS):
 		_clear_yard(game)
 		game.trains_here = game.trains_needed()
 		_shunt(game, 0.1)
 		_until(game, func() -> bool: return game.phase == TinSignal.Phase.SORTING)
 		progression.append(game.traffic.plan.siding_count)
 		switch_counts.append(pad.active_count)
-	_check(progression == [2, 3, 4, 5] and switch_counts == [1, 2, 3, 4],
-			"yards grow gradually from 2 to 5 branches (%s, switches %s)" % [progression, switch_counts])
+	_check(progression == [2, 2, 3, 3, 4, 4, 5] and switch_counts == [1, 1, 2, 2, 3, 3, 4],
+			"yards grow slowly from 2 to 5 branches with 2 yards per tier (%s, switches %s)" % [progression, switch_counts])
+	_check(Traffic.speed_at(0) < 2.2 and Traffic.gap_at(0) > 4.2 and Traffic.gap_at(22) > 2.3 and Traffic.window_at(22) > 0.75,
+			"traffic pace ramps gradually through early tiers (v0=%.2f g0=%.2f g22=%.2f w22=%.2f)" % [
+				Traffic.speed_at(0), Traffic.gap_at(0), Traffic.gap_at(22), Traffic.window_at(22)])
 	await _frames(2)
 
 	# now on a full 5-branch (4-switch) yard: test all 4 switches, routing, scoring, crashes, and restart
@@ -4189,7 +4481,10 @@ func _test_shop() -> void:
 	_check(SaveData.new(_save_path).is_owned, "the console remembers it")
 	_main.get_node("%StartPill").tapped.emit()
 	await _frames(2)
-	_check(_console.cartridge.get("state") == 1, "START starts it")
+	_check(_console._picker.visible and _console.cartridge.get("state") == 0, "START opens difficulty picker once unlocked")
+	_main.get_node("%StartPill").tapped.emit()
+	await _frames(2)
+	_check(not _console._picker.visible and _console.cartridge.get("state") == 1, "confirming difficulty starts it")
 	_console.breaks._runs = 9
 	_console.breaks._last = -9999.0
 	_console.breaks._is_between = true
@@ -4213,6 +4508,9 @@ func _test_shop() -> void:
 	_console.save.record(&"tin_rally", 1)
 	_console.breaks._runs = 9
 	_console.breaks._last = -9999.0
+	_main.get_node("%StartPill").tapped.emit()
+	await _frames(2)
+	_check(_console._picker.visible, "START opens difficulty picker first")
 	_main.get_node("%StartPill").tapped.emit()
 	await _frames(3)
 	_check(ads.shown == 1 and _console.cartridge.get("state") == 0 and _console.cartridge.process_mode == Node.PROCESS_MODE_DISABLED, "after a run an ad comes before the next one")
@@ -4241,32 +4539,33 @@ func _test_kite() -> void:
 	await _frames(2)
 	_check(duel.rivals.is_empty() and duel.mine.wear == 0.0, "START begins with an empty sky and a new string")
 
-	# the string on the deck
-	var deck := pad.get_global_rect()
+	# left/right steer buttons + big PULL button on the deck
 	var mine := duel.mine
 	mine.nose = 0.0
+	_touch(0, pad.right.get_global_rect().get_center(), true)
 	_fly_kite(game, 0.3)
-	_check(mine.nose > 0.8 and mine.is_loose, "a loose string lets the kite turn")
-	_touch(0, Vector2(deck.position.x + 60.0, deck.get_center().y), true)
-	_check(pad.reel.is_held, "a thumb anywhere on the deck holds it")
-	var nose := mine.nose
-	_fly_kite(game, 0.2)
-	_check(is_equal_approx(mine.nose, nose), "then it keeps its nose")
+	_check(mine.nose > 0.7 and pad.steer() > 0.0, "holding RIGHT steers clockwise (%.2f)" % mine.nose)
+	var turned := mine.nose
+	_drag(0, pad.left.get_global_rect().get_center())
+	_fly_kite(game, 0.3)
+	_check(mine.nose < turned - 0.5 and pad.steer() < 0.0, "sliding to LEFT steers counter-clockwise (%.2f)" % mine.nose)
+	_touch(0, Vector2.ZERO, false)
 	mine.nose = PI * 0.5
 	mine.velocity = Vector2.ZERO
-	var x := mine.at.x
-	_fly_kite(game, 0.4)
-	var slow := mine.at.x - x
 	mine.at = Vector2(0, 6)
-	for i in 24:
-		_drag(0, Vector2(deck.position.x + 60.0, deck.position.y + 40.0 + i * 9.0))
-		game.step(1.0 / 60.0)
-	_check(slow > 0.1 and mine.at.x > slow * 3.0 and absf(mine.at.y - 6.0) < 0.6, "pulling flies fast where the nose points (%.1f, %.1f)" % [slow, mine.at.x])
-	_touch(1, deck.get_center(), true)
-	_touch(1, Vector2.ZERO, false)
-	_check(pad.reel.is_held, "a second finger does not disturb it")
+	_fly_kite(game, 0.3)
+	var glide := mine.at.x
+	mine.at = Vector2(0, 6)
+	mine.velocity = Vector2.ZERO
+	_touch(1, pad.pull.get_global_rect().get_center(), true)
+	_fly_kite(game, 0.35)
+	_check(pad.is_pulling() and glide > 0.2 and mine.at.x > glide * 2.5 and absf(mine.at.y - 6.0) < 0.7,
+			"holding PULL flies fast where the nose points (%.1f, %.1f)" % [glide, mine.at.x])
+	_touch(0, pad.left.get_global_rect().get_center(), true)
+	_check(pad.is_pulling() and pad.steer() < 0.0, "two thumbs steer and pull together")
 	_touch(0, Vector2.ZERO, false)
-	_check(not pad.reel.is_held and is_zero_approx(pad.reel.take()), "lifting the thumb lets go")
+	_touch(1, Vector2.ZERO, false)
+	_check(not pad.is_pulling() and is_zero_approx(pad.steer()), "lifting both thumbs releases cleanly")
 	mine.at = Vector2(0, KiteDuel.FLOOR + 0.02)
 	mine.velocity = Vector2(0, -2)
 	_fly_kite(game, 0.1)
@@ -4276,16 +4575,16 @@ func _test_kite() -> void:
 	_check(mine.at.x <= KiteDuel.WIDTH and mine.at.y <= KiteDuel.CEILING, "it stays in the picture")
 
 	# strings that cross
-	var still := _rubbed(0.0, KiteDuel.Mood.REST)
-	var pulled := _rubbed(1.0, KiteDuel.Mood.REST)
-	_check(pulled.x > still.x * 5.0, "a string that runs cuts one that stands still (%.2f against %.2f)" % [pulled.x, still.x])
-	var hit := _rubbed(0.0, KiteDuel.Mood.PULL)
-	var parried := _rubbed(1.0, KiteDuel.Mood.PULL)
-	_check(hit.y > 0.09 and still.y < 0.03 and parried.y < hit.y * 0.4, "so does theirs, unless one pulls as well (%.2f, %.2f)" % [hit.y, parried.y])
+	var still := _rubbed(false, KiteDuel.Mood.REST)
+	var pulled := _rubbed(true, KiteDuel.Mood.REST)
+	_check(pulled.x > still.x * 3.0, "holding PULL slices a resting string fast (%.2f against %.2f)" % [pulled.x, still.x])
+	var hit := _rubbed(false, KiteDuel.Mood.PULL)
+	var parried := _rubbed(true, KiteDuel.Mood.PULL)
+	_check(hit.y > 0.05 and still.y < 0.03 and parried.y < hit.y * 0.4, "and blocks most damage from rival pulls (%.2f, %.2f)" % [hit.y, parried.y])
 	var apart := KiteDuel.new()
 	apart.reset()
 	apart.rivals.append(_kite_at(Vector2(3.7, 0), Vector2(3.0, 8.0), KiteDuel.Mood.REST))
-	apart.step(0.02, true, 0.02)
+	apart.step(0.02, 0.0, true)
 	_check(apart.rivals[0].touch == Vector2.INF, "side by side nothing happens")
 
 	# warning, cut and catch
@@ -4298,7 +4597,7 @@ func _test_kite() -> void:
 	watched.mine.at = Vector2(3.6, 8.5)
 	watched.rivals.append(_kite_at(Vector2(3.7, 0), Vector2(1.2, 8.0), KiteDuel.Mood.STALK))
 	for i in 2:
-		watched.step(0.01, true, 0.0)
+		watched.step(0.01, 0.0, true)
 	_check(warnings == [1, 0] and watched.rivals[0].left >= KiteDuel.WARN_LEAST, "a string flashes before it is pulled")
 	watched.met = 500
 	_check(watched._warn_time() >= KiteDuel.WARN_LEAST, "even late in a run")
@@ -4310,18 +4609,17 @@ func _test_kite() -> void:
 	var rival := _kite_at(Vector2(-3.7, 0), Vector2(1.0, 8.0), KiteDuel.Mood.REST)
 	rival.wear = 0.999
 	duel.rivals.append(rival)
-	pad.reel.touch_index = 0
-	pad.reel._pull(60.0)
+	pad.pull.hold(0, true)
 	game.step(1.0 / 60.0)
 	_check(rival.mood == KiteDuel.Mood.FALLING and duel.cuts == 1 and game.points == points + 100, "a string that is through lets its kite fall")
 	mine.at = rival.at
-	_fly_kite(game, 0.3)
+	_fly_kite(game, 0.25)
 	_check(not rival.is_gone, "it falls for a moment first")
 	_until_true(func() -> void:
 		mine.at = rival.at
 		game.step(1.0 / 60.0), func() -> bool: return rival.is_gone)
 	_check(game.fetched == 1 and is_equal_approx(mine.wear, 0.5 - KiteDuel.HEAL), "who catches it wins some string back (%.2f)" % mine.wear)
-	pad.reel.release()
+	pad.reset()
 
 	# on to the next place
 	game._cuts_here = TinKite.CUTS_PER_PLACE
@@ -4354,7 +4652,6 @@ func _test_duels() -> void:
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var bot := KiteBot.new()
 	bot.reflex = 0.2
-	bot.pace = 2.6
 	bot.lapse = 0.0
 	var places := {}
 	var kinds := {}
@@ -4370,7 +4667,7 @@ func _test_duels() -> void:
 		bot.think(game.duel, 1.0 / 60.0)
 		game.duel.mine.wear = minf(game.duel.mine.wear, 0.6)
 		var began := Time.get_ticks_usec()
-		game._run(1.0 / 60.0, bot.is_held, bot.pulled)
+		game._run(1.0 / 60.0, bot.steer, bot.is_pulling)
 		slow += int(Time.get_ticks_usec() - began > 12000)
 		time += 1.0 / 60.0
 		places[game.street.place()] = true
@@ -4413,7 +4710,7 @@ func _kite_at(hand: Vector2, at: Vector2, mood: KiteDuel.Mood) -> KiteDuel.Kite:
 
 
 # half a second of two crossed strings: how much theirs suffers, and ours
-func _rubbed(pace: float, mood: KiteDuel.Mood) -> Vector2:
+func _rubbed(is_pulling: bool, mood: KiteDuel.Mood) -> Vector2:
 	var duel := KiteDuel.new()
 	duel.reset()
 	duel.is_calm = true
@@ -4422,7 +4719,7 @@ func _rubbed(pace: float, mood: KiteDuel.Mood) -> Vector2:
 	for i in 30:
 		duel.mine.at = Vector2(3.4, 8.0)
 		rival.at = Vector2(0.6, 8.0)
-		duel.step(1.0 / 60.0, true, pace * KiteDuel.FULL / 60.0)
+		duel.step(1.0 / 60.0, 0.0, is_pulling)
 	return Vector2(rival.wear, duel.mine.wear)
 
 
@@ -4436,30 +4733,19 @@ func _test_trapeze() -> void:
 	game.set_physics_process(false)
 	game.start_run()
 	await _frames(2)
-	_swing_act(game, 0.5)
-	_check(act.mode == TrapezeAct.Mode.HANG and act.catches == 0, "nobody falls before a thumb is there")
+	_swing_act(game, 1.8)
+	_check(act.mode == TrapezeAct.Mode.HANG and act.catches == 0 and absf(act.rig().angle) > 0.6,
+			"auto-swing builds momentum safely without falling (angle %.2f)" % act.rig().angle)
 
-	# the bar on the deck
+	# one big JUMP / GRAB button on the deck
 	var deck := pad.get_global_rect()
 	var at := Vector2(deck.position.x + 150.0, deck.end.y - 40.0)
+	_check(pad.action._letter.text == "JUMP", "button reads JUMP while hanging")
 	_touch(0, at, true)
-	_check(pad.grip.is_held and pad.grip.value == 0.0, "a thumb anywhere on the deck takes hold, wherever it lands")
-	_drag(0, at + Vector2(GripBar.REACH * 0.5, 0))
-	_check(is_equal_approx(pad.grip.value, 0.5), "sliding leans")
-	_drag(0, at + Vector2(400, 0))
-	_drag(0, at + Vector2(400 - GripBar.REACH, 0))
-	_check(is_zero_approx(pad.grip.value), "past the end nothing adds up")
-	var wide := []
-	for with_swing: float in [0.0, 1.0, -1.0]:
-		var one := TrapezeAct.new()
-		one.reset()
-		var most := 0.0
-		for i in 480:
-			one.step(1.0 / 60.0, true, signf(one.rig().speed) * with_swing)
-			if i > 300:
-				most = maxf(most, absf(one.rig().angle))
-		wide.append(most)
-	_check(wide[1] > wide[0] * 1.8 and wide[2] < wide[0] * 0.8, "leaning with the swing builds it up, against it brakes %s" % [wide.map(func(x: float) -> float: return snappedf(x, 0.01))])
+	_swing_act(game, 0.05)
+	_check(pad.is_held() and act.mode == TrapezeAct.Mode.FLY and pad.action._letter.text == "GRAB",
+			"tapping anywhere on the deck jumps and flips button to GRAB")
+	_touch(0, Vector2.ZERO, false)
 
 	# the way through the air
 	var worst := 0.0
@@ -4470,47 +4756,48 @@ func _test_trapeze() -> void:
 		one.rig().speed = speed
 		one.at = one.rig().bar(0.0)
 		var shown := one.path(0.5)
-		one._let_go()
+		one.velocity = one._launch()
+		one.mode = TrapezeAct.Mode.FLY
 		one.is_held = false
 		for i in 30:
-			one.step(1.0 / 60.0, false, 0.0)
+			one.step(1.0 / 60.0, false)
 		worst = maxf(worst, shown.distance_to(one.at))
 	_check(worst < 0.12, "the dots show the way it really takes (%.2f off)" % worst)
-	_swing_act(game, 0.05)
-	_touch(0, Vector2.ZERO, false)
-	_swing_act(game, 0.05)
-	_check(act.mode == TrapezeAct.Mode.FLY, "letting go flies")
+
 	var next := act.next_rig()
 	act.at = next.bar(act.time) + Vector2(-0.3, -0.2)
 	act.velocity = Vector2(3, 0)
 	_swing_act(game, 0.02)
-	_check(act.mode == TrapezeAct.Mode.FLY, "open hands catch nothing")
+	_check(act.mode == TrapezeAct.Mode.FLY, "untapped hands wait for GRAB")
 	act.at = next.bar(act.time) + Vector2(-0.3, -0.2)
 	act.turned = 1.0
 	var cheer := act.cheer
 	_touch(0, at, true)
 	_swing_act(game, 0.02)
-	_check(act.mode == TrapezeAct.Mode.HANG and act.on == 1 and act.catches == 1, "touching again catches the next bar")
+	_check(act.mode == TrapezeAct.Mode.HANG and act.on == 1 and act.catches == 1, "tapping GRAB catches the next bar")
 	_check(game.points == TinTrapeze.CATCH_POINTS + TinTrapeze.TURN_POINTS + TinTrapeze.CLEAN_POINTS and act.cheer > cheer, "a salto and a clean catch pay more (%d)" % game.points)
+	_swing_act(game, 0.2)
+	_check(act.mode == TrapezeAct.Mode.HANG, "holding GRAB through a catch does not accidentally jump")
+	_touch(0, Vector2.ZERO, false)
+	_swing_act(game, 0.02)
 
-	# too early, and the net
+	# holding GRAB early in mid-air stays ready and catches smoothly
 	var early := TrapezeAct.new()
 	early.reset()
 	early._let_go()
-	early.at = early.next_rig().bar(0.0) + Vector2(-3, 1.0)
-	early.velocity = Vector2(4.5, 0)
+	early.at = early.next_rig().bar(0.0) + Vector2(-3.0, 0.8)
+	early.velocity = Vector2(5.5, 1.5)
 	early.is_held = false
-	early.step(1.0 / 60.0, true, 0.0)
-	for i in 200:
-		if early.mode == TrapezeAct.Mode.FLY:
-			early.step(1.0 / 60.0, true, 0.0)
-	_check(early.mode == TrapezeAct.Mode.FALL and early.on == 0, "hands that close too early miss")
-	cheer = early.cheer
-	_until_true(func() -> void: early.step(1.0 / 60.0, false, 0.0), func() -> bool: return early.mode == TrapezeAct.Mode.HANG)
-	_check(early.mode == TrapezeAct.Mode.HANG and early.on == 0 and early.streak == 0, "the net throws the monkey back to the last bar")
-	_touch(0, Vector2.ZERO, false)
-	game.is_safe = false
+	for i in 120:
+		early.step(1.0 / 60.0, true)
+		if early.mode == TrapezeAct.Mode.HANG and early.on == 1:
+			break
+	_check(early.mode == TrapezeAct.Mode.HANG and early.on == 1, "holding GRAB early still catches the next bar")
+
+	# falling into the net costs cheer and returns safely to the bar
+	_touch(0, at, true)
 	_swing_act(game, 0.02)
+	_touch(0, Vector2.ZERO, false)
 	act.at = Vector2(act.rig().x, 2.7)
 	act.velocity = Vector2(0, -3)
 	cheer = act.cheer
@@ -4518,10 +4805,7 @@ func _test_trapeze() -> void:
 	_check(act.mode == TrapezeAct.Mode.FALL and cheer - act.cheer > TrapezeAct.FALL_COST * 0.9, "a fall costs cheer")
 	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return act.mode == TrapezeAct.Mode.HANG)
 	_swing_act(game, 0.4)
-	_check(act.mode == TrapezeAct.Mode.HANG and game.is_safe, "and it hangs there until a thumb comes back")
-	game.set_paused(true)
-	game.set_paused(false)
-	_check(game.is_safe, "as it does after a pause")
+	_check(act.mode == TrapezeAct.Mode.HANG, "and returns safely swinging on the last bar")
 
 	# what hangs there
 	var kinds := {}
@@ -4532,7 +4816,7 @@ func _test_trapeze() -> void:
 		long._hang_next()
 		kinds[long.rigs[-1].kind] = true
 		far = maxf(far, long.rigs[-1].x - long.rigs[-2].x)
-	_check(kinds.size() == TrapezeAct.Kind.size() and far < 7.4, "all kinds of bars turn up, none out of reach (%.1f)" % far)
+	_check(kinds.size() == TrapezeAct.Kind.size() and far < 6.8, "all kinds of bars turn up, none out of reach (%.1f)" % far)
 
 	# the end
 	act.is_over = false
@@ -4555,8 +4839,7 @@ func _test_flights() -> void:
 	await _frames(2)
 	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var bot := TrapezeBot.new()
-	bot.reflex = 0.06
-	bot.care = 0.3
+	bot.care = 0.6
 	bot.jitter = 0.01
 	bot.lapse = 0.0
 	var falls := [0]
@@ -4573,7 +4856,7 @@ func _test_flights() -> void:
 	while time < 300.0 and places.size() < TrapezePlaces.ALL.size():
 		bot.think(game.act, 1.0 / 60.0)
 		var began := Time.get_ticks_usec()
-		game._run(1.0 / 60.0, bot.is_held, bot.lean)
+		game._run(1.0 / 60.0, bot.is_held)
 		slow += int(Time.get_ticks_usec() - began > 12000)
 		time += 1.0 / 60.0
 		places[game.street.place()] = true
@@ -5491,6 +5774,225 @@ func _test_sound() -> void:
 		var level: float = linear_to_db(sqrt(energy / stream.loop_end)) + AudioSynth.LOOPS[id] \
 				+ AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"SFX"))
 		_check(level <= loudness[&"hurt"] - 12.0, "%s never stops and stays 12 db below hurt (%.1f db)" % [id, level])
+		var tail_ok := not stream.stereo and stream.loop_begin == 0 \
+				and stream.data.size() >= (stream.loop_end + AudioSynth.TAIL_PAD) * 2
+		if tail_ok:
+			for p in AudioSynth.TAIL_PAD:
+				if stream.data.decode_s16((stream.loop_end + p) * 2) != stream.data.decode_s16((p % stream.loop_end) * 2):
+					tail_ok = false
+					break
+		_check(tail_ok, "%s loop has %d wrapped tail pad samples past loop_end" % [id, AudioSynth.TAIL_PAD])
+	_check(AudioServer.get_bus_name(0) == "Master" and AudioServer.get_bus_index(&"SFX") > 0 \
+			and AudioServer.get_bus_index(&"Ambient") > 0 and AudioServer.get_bus_index(&"Music") > 0,
+			"audio buses keep Master at index 0")
+
+
+# Android stability, low-end optimization, Back/Exit confirmation, atomic save, and release preset guards
+func _test_android() -> void:
+	# 1. Rendering & GLES3 MSAA mobile lock
+	_check(ProjectSettings.get_setting("rendering/renderer/rendering_method.mobile") == "gl_compatibility",
+			"mobile renderer is gl_compatibility")
+	_check(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc")),
+			"ETC2/ASTC VRAM compression enabled")
+	_check(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d.mobile")) == 0,
+			"project.godot locks msaa_3d.mobile to 0")
+	_check(not bool(ProjectSettings.get_setting("application/config/quit_on_go_back")),
+			"project.godot disables quit_on_go_back")
+	_check(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == 1,
+			"handheld orientation locked to portrait")
+	var msaa_locked := true
+	for preset_msaa in [0, 1, 2]:
+		if GraphicsQuality.effective_msaa_3d(preset_msaa, true) != Viewport.MSAA_DISABLED:
+			msaa_locked = false
+	_check(msaa_locked, "GraphicsQuality forces MSAA_DISABLED on mobile for every preset")
+	_check(GraphicsQuality.effective_resolution_scale(GraphicsQuality.Preset.AUTO, true) <= 0.85 \
+			and GraphicsQuality.effective_resolution_scale(GraphicsQuality.Preset.LOW, true) <= 0.85,
+			"mobile Auto and Low cap 3D resolution scale at <= 0.85")
+	_check(GraphicsQuality.particle_scale(GraphicsQuality.Preset.LOW, true) < GraphicsQuality.particle_scale(GraphicsQuality.Preset.HIGH, true),
+			"Low preset reduces particle count")
+
+	# every SubViewport in the scene (including BakedRect, CardView, PhotoLab) must keep msaa_3d disabled
+	var bad_viewports := []
+	for vp: Node in _main.find_children("*", "SubViewport", true, false):
+		if (vp as SubViewport).msaa_3d != Viewport.MSAA_DISABLED:
+			bad_viewports.append(vp.name)
+	await _insert(&"tin_safari")
+	for vp: Node in _main.find_children("*", "SubViewport", true, false):
+		if (vp as SubViewport).msaa_3d != Viewport.MSAA_DISABLED:
+			bad_viewports.append("safari:" + vp.name)
+	await _insert(Cartridges.HOME)
+	_check(bad_viewports.is_empty(), "every SubViewport keeps msaa_3d disabled %s" % [bad_viewports])
+
+	# quality setting in Home persists and updates scaling_3d_scale
+	_console.set_quality(GraphicsQuality.Preset.LOW)
+	_check(is_equal_approx(_console.picture.scaling_3d_scale, 0.75) and SaveData.new(_save_path).quality == GraphicsQuality.Preset.LOW,
+			"Low quality applies 0.75 scaling_3d_scale and saves")
+	_console.set_quality(GraphicsQuality.Preset.AUTO)
+	_check(_console.picture.msaa_3d == Viewport.MSAA_DISABLED and SaveData.new(_save_path).quality == GraphicsQuality.Preset.AUTO,
+			"Auto quality restores cleanly with MSAA disabled")
+
+	# 2. Procedural AudioStreamWAV helper tail padding & deterministic cache
+	var test_pcm := PackedFloat32Array()
+	test_pcm.resize(64)
+	for i in 64:
+		test_pcm[i] = sin(TAU * float(i) / 64.0) * 0.5
+	var loop_wav := AudioSynth.make_pcm16_wav(test_pcm, 22050, true)
+	var one_wav := AudioSynth.make_pcm16_wav(test_pcm, 22050, false)
+	var wav_ok := loop_wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and loop_wav.loop_end == 64 \
+			and loop_wav.data.size() == (64 + AudioSynth.TAIL_PAD) * 2 \
+			and one_wav.data.size() == (64 + AudioSynth.TAIL_PAD) * 2 \
+			and loop_wav.data.decode_s16(64 * 2) == loop_wav.data.decode_s16(0) \
+			and one_wav.data.decode_s16(64 * 2) == 0
+	_check(wav_ok, "make_pcm16_wav writes 16-sample wrapped/zero tail padding")
+	var key_a := _console.audio.cache_key()
+	var key_b := _console.audio.cache_key()
+	_check(key_a.length() == 16 and key_a == key_b and FileAccess.file_exists(_console.audio.cache_path()),
+			"AudioSynth disk cache key is deterministic and stored in user://")
+
+	# 3. Android Back routing, CanvasLayer ordering, ExitDialog & orphan check
+	_check(_console._confirm_layer.layer > _console._modal_layer.layer and _console._modal_layer.layer > 0,
+			"CanvasLayer hierarchy puts ExitDialog above modals and cartridge/splash")
+	var bad_exit := []
+	for lang: StringName in Loc.LANGUAGES:
+		_console._exit_dialog.open(lang)
+		var need := _console._exit_dialog._card.get_combined_minimum_size()
+		if need.x > PsxScreen.HUD_SIZE.x or need.y > PsxScreen.HUD_SIZE.y:
+			bad_exit.append("%s %s" % [lang, need])
+		for control: Control in _console._exit_dialog.find_children("*", "Control", true, false):
+			if control is Label or control is Button:
+				var is_px: bool = control.get_theme_font("font") == PixelFont.get_font() \
+						and control.get_theme_font_size("font_size") % PixelFont.SIZE == 0
+				if not is_px or not PixelFont.supports(control.text):
+					bad_exit.append("%s font:%s" % [lang, control.text])
+	_console._exit_dialog.visible = false
+	_check(bad_exit.is_empty(), "ExitDialog fits smallest picture with PixelFont in every language %s" % [bad_exit])
+
+	var home := _console.cartridge as Home
+	if home.is_booting:
+		_main.get_node("%StartPill").tapped.emit()
+		await _frames(2)
+	home.open_settings()
+	await _frames(2)
+	# verify Quality row (index 6) cycles preset and persists
+	home.select_setting(6)
+	var after_quality := _console.save.quality
+	_console.set_quality(GraphicsQuality.Preset.AUTO)
+	_check(after_quality == GraphicsQuality.Preset.LOW, "Settings row 6 cycles GraphicsQuality to LOW")
+	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(2)
+	_check(not home.is_settings_open and not _console._exit_dialog.visible,
+			"Back closes Settings before showing ExitDialog")
+	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(2)
+	_check(_console._exit_dialog.visible and _console._is_held,
+			"Back on Home opens ExitDialog instead of quitting immediately")
+	# tapping outside ExitDialog must not leak to Home or dismiss splash
+	var before_idx := home.index
+	_touch(4, Vector2(20, 20), true)
+	_touch(4, Vector2(20, 20), false)
+	_check(home.index == before_idx and _console._exit_dialog.visible,
+			"ExitDialog blocks taps outside the card")
+	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(2)
+	_check(not _console._exit_dialog.visible and not _console._is_held,
+			"Back while ExitDialog is open cancels exit")
+
+	# Splash + Back opens ExitDialog above splash and cancelling keeps splash state intact
+	home.is_booting = true
+	await _frames(1)
+	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(1)
+	_check(_console._exit_dialog.visible and home.is_booting,
+			"Back during splash opens ExitDialog without dismissing splash")
+	_console.press_start()
+	_check(_console._exit_dialog.visible and home.is_booting,
+			"StartPill is ignored while ExitDialog is open")
+	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(1)
+	_check(not _console._exit_dialog.visible and home.is_booting,
+			"cancelling ExitDialog returns to splash cleanly")
+	home.is_booting = false
+
+	# reference-counted hold reasons
+	_console._push_hold(&"test_a")
+	_console._push_hold(&"test_b")
+	_console._pop_hold(&"test_a")
+	var still_held := _console._is_held
+	_console._pop_hold(&"test_b")
+	_check(still_held and not _console._is_held, "reference-counted hold stays active until all reasons clear")
+
+	# orphan node check across repeated modal open/close cycles
+	var orphans_before := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	for _cycle in 5:
+		home.open_settings()
+		home.close_settings()
+		_console.show_guide(&"tin_platoon")
+		_console._guide.close()
+		_console.confirm_exit()
+		_console._exit_dialog.close()
+	await _frames(3)
+	_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) <= orphans_before,
+			"repeated modal open/close leaks zero orphan nodes")
+
+	# 4. Atomic save (write -> verify -> backup -> rename) & corruption recovery + lifecycle flush
+	var atomic_path := "user://smoke_atomic_%d.cfg" % OS.get_process_id()
+	var s1 := SaveData.new(atomic_path)
+	s1.best[&"tin_platoon"] = 777
+	s1.lag = NAN
+	var wrote1 := s1.write()
+	s1.best[&"tin_platoon"] = 999
+	var wrote2 := s1.write()
+	var tmp_leftover := FileAccess.file_exists("%s.%d.tmp" % [atomic_path, OS.get_process_id()])
+	var s2 := SaveData.new(atomic_path)
+	_check(wrote1 and wrote2 and not tmp_leftover and s2.best_of(&"tin_platoon") == 999 and is_finite(s2.lag) and s2.lag == 0.0,
+			"atomic save sanitizes NaN, writes cleanly with no .tmp leftover")
+	# corrupt primary file and verify recovery from .bak
+	var corrupt := FileAccess.open(atomic_path, FileAccess.WRITE)
+	corrupt.store_string("[[[CORRUPTED GARBAGE\n=broken")
+	corrupt.close()
+	var s3 := SaveData.new(atomic_path)
+	_check(s3.recovered_from_backup and s3.best_of(&"tin_platoon") == 777,
+			"corrupt primary save recovers automatically from valid .bak")
+	for p: String in [atomic_path, atomic_path + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+	# pause lifecycle saves dirty state immediately
+	_console.save.best[&"tin_rally"] = 4321
+	_console.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_check(SaveData.new(_save_path).best_of(&"tin_rally") == 4321,
+			"NOTIFICATION_APPLICATION_PAUSED flushes SaveData immediately")
+	_console.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+
+	# 5. Export presets & keystore secret hygiene
+	var presets := ConfigFile.new()
+	var loaded_presets := presets.load("res://export_presets.cfg") == OK
+	var has_apk := false
+	var has_aab := false
+	var secrets_clean := true
+	if loaded_presets:
+		for sec in presets.get_sections():
+			if sec.ends_with(".options"):
+				for key in ["keystore/debug", "keystore/debug_user", "keystore/debug_password",
+						"keystore/release", "keystore/release_user", "keystore/release_password"]:
+					if String(presets.get_value(sec, key, "")) != "":
+						secrets_clean = false
+				var fmt := int(presets.get_value(sec, "gradle_build/export_format", -1))
+				var use_gradle := bool(presets.get_value(sec, "gradle_build/use_gradle_build", false))
+				var arm32 := bool(presets.get_value(sec, "architectures/armeabi-v7a", false))
+				var arm64 := bool(presets.get_value(sec, "architectures/arm64-v8a", false))
+				var x86 := bool(presets.get_value(sec, "architectures/x86", false))
+				var x64 := bool(presets.get_value(sec, "architectures/x86_64", false))
+				var min_sdk_raw := String(presets.get_value(sec, "gradle_build/min_sdk", ""))
+				var target_sdk_raw := String(presets.get_value(sec, "gradle_build/target_sdk", ""))
+				var min_sdk := int(min_sdk_raw) if min_sdk_raw != "" else 0
+				var target_sdk := int(target_sdk_raw) if target_sdk_raw != "" else 0
+				if fmt == 0 and arm32 and arm64 and (use_gradle or (min_sdk_raw == "" and target_sdk_raw == "")):
+					has_apk = true
+				if fmt == 1 and use_gradle and arm32 and arm64 and not x86 and not x64 and min_sdk >= 24 and target_sdk >= 35:
+					has_aab = true
+	_check(loaded_presets and has_apk and has_aab and secrets_clean,
+			"export_presets.cfg defines Test APK + Play Store AAB (arm32+arm64, SDK 24..35) with zero keystore secrets")
 
 
 # lit surfaces and pixel text, for whatever cartridge is in

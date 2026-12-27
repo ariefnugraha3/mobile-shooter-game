@@ -100,10 +100,27 @@ var rest := REST
 # nothing new comes while the castle rolls
 var is_held := false
 var is_over := false
+var speed_scale := 1.0
+var harm_scale := 1.0
+var budget_scale := 1.0
+var repair := REPAIR
+var reload_scale := 1.0
+var assist := ASSIST
+var thicker_scale := 1.0
 
 var _queue: Array[Dictionary] = []
 var _mustered := 1
 var _next := 0.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	speed_scale = float(Difficulty.pick(level, 0.8, 1.0, 1.25))
+	harm_scale = float(Difficulty.pick(level, 0.7, 1.0, 1.35))
+	budget_scale = float(Difficulty.pick(level, 0.82, 1.0, 1.2))
+	repair = float(Difficulty.pick(level, 40.0, REPAIR, 14.0))
+	reload_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.15))
+	assist = float(Difficulty.pick(level, 1.0, ASSIST, 0.35))
+	thicker_scale = float(Difficulty.pick(level, 0.65, 1.0, 1.4))
 
 
 func reset() -> void:
@@ -145,7 +162,7 @@ func progress() -> float:
 
 
 func speed() -> float:
-	return 1.0 + wave * FASTER
+	return (1.0 + wave * FASTER) * speed_scale
 
 
 func is_ready() -> bool:
@@ -165,7 +182,7 @@ func fling(pull: Vector2) -> bool:
 	shot.time = flight_time(shot.target.y)
 	_nudge(shot)
 	shots.append(shot)
-	reload_time = LOADS[load].reload * (1.0 - mini(streak, STREAK) * QUICKER)
+	reload_time = LOADS[load].reload * reload_scale * (1.0 - mini(streak, STREAK) * QUICKER)
 	reload = reload_time
 	flung.emit(shot)
 	return true
@@ -211,7 +228,7 @@ func _send(delta: float) -> void:
 	elif units.is_empty():
 		is_resting = true
 		rest = REST
-		gate = minf(gate + REPAIR, GATE)
+		gate = minf(gate + repair, GATE)
 		wave += 1
 		wave_ended.emit(wave - 1)
 
@@ -220,7 +237,7 @@ func _send(delta: float) -> void:
 func _muster() -> void:
 	_queue.clear()
 	_next = 0.0
-	var budget := FIRST_WAVE + wave * EACH_WAVE
+	var budget := (FIRST_WAVE + wave * EACH_WAVE) * budget_scale
 	var kinds := SPECS.keys().filter(func(kind: Kind) -> bool: return SPECS[kind].from <= wave)
 	var newest: Kind = kinds.back()
 	var is_first: bool = SPECS[newest].from == wave
@@ -250,7 +267,7 @@ func _enter(kind: Kind, lane: float) -> void:
 	unit.x = lane
 	unit.d = START
 	unit.pace = SPECS[kind].pace * randf_range(0.92, 1.08)
-	unit.most = SPECS[kind].health * (1.0 + wave * THICKER if kind in WOODEN else 1.0)
+	unit.most = SPECS[kind].health * (1.0 + wave * THICKER * thicker_scale if kind in WOODEN else 1.0)
 	unit.health = unit.most
 	unit.clock = randf() * 3.0
 	units.append(unit)
@@ -307,8 +324,8 @@ func _nudge(shot: Shot) -> void:
 		if at.distance_to(shot.target) < nearest.distance_to(shot.target):
 			nearest = at
 	var off := nearest.distance_to(shot.target)
-	if off > 0.01 and off < LOADS[shot.load].radius + ASSIST:
-		shot.target = shot.target.move_toward(nearest, ASSIST)
+	if off > 0.01 and off < LOADS[shot.load].radius + assist:
+		shot.target = shot.target.move_toward(nearest, assist)
 
 
 func _free_slot(unit: Unit) -> int:
@@ -336,8 +353,9 @@ func _batter(unit: Unit, delta: float) -> void:
 
 
 func _strike(harm: float, unit: Unit) -> void:
-	gate -= harm
-	struck.emit(harm, unit)
+	var dealt := harm * harm_scale
+	gate -= dealt
+	struck.emit(dealt, unit)
 
 
 func _land(shot: Shot) -> void:

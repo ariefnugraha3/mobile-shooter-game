@@ -22,6 +22,8 @@ var _time := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_streak := -1
 
 @onready var _game: TinVault = owner
 
@@ -36,10 +38,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.corridor.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.corridor.place_name())
 	_progress.set_ratio(float(_game.safes % TinVault.SAFES_PER_PLACE) / TinVault.SAFES_PER_PLACE)
-	_worth.text = "X%s" % String.num(_game.worth(), 2) if _game.streak > 0 else ""
+	if _game.streak != _last_streak:
+		_last_streak = _game.streak
+		_worth.text = "X%s" % String.num(_game.worth(), 2) if _game.streak > 0 else ""
 	var still := 0.0 if _game.paused else delta
 	_time += still
 	_gauge.show_lock(_game.lock, _game.phase == TinVault.Phase.CRACKING and not _game.is_hiding, still)
@@ -48,15 +55,11 @@ func _process(delta: float) -> void:
 	_glow.show_glow(signf(watch.x), watch.nearness() + 0.35 if is_coming else 0.0)
 	_spring.set_ratio(_game.clock.ratio())
 	var is_low := _game.clock.left < TinVault.LOW
-	var tone := UiStyle.RED if is_low else UiStyle.AMBER
-	if _spring.fill != tone:
-		_spring.fill = tone
-		_spring.queue_redraw()
+	_spring.fill = UiStyle.RED if is_low else UiStyle.AMBER
 	_key.show_lit(0 if is_low and fmod(_time, 0.5) < 0.2 else 1)
 	var text := _game.advice()
 	_hint.visible = text != "" and _banner.modulate.a < 0.1
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0 and _banner.modulate.a < 0.1
 

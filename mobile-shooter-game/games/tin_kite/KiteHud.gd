@@ -18,6 +18,8 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_cuts := -1
 
 @onready var _game: TinKite = owner
 
@@ -32,18 +34,22 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.street.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.street.place_name())
 	var ratio := 1.0 - _game.duel.mine.wear
 	_health.set_ratio(ratio)
-	_string.add_theme_color_override("font_color", UiStyle.RED if ratio < 0.3 else UiStyle.INK)
+	set_label_color(_string, UiStyle.RED if ratio < 0.3 else UiStyle.INK)
 	_progress.set_ratio(float(_game._cuts_here) / TinKite.CUTS_PER_PLACE)
-	_streak.text = "%d CUT" % _game.duel.cuts
+	if _game.duel.cuts != _last_cuts:
+		_last_cuts = _game.duel.cuts
+		_streak.text = "%d CUT" % _last_cuts
 	_show_wear()
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 
@@ -123,9 +129,9 @@ func _build_overlay() -> void:
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
 	_add_guide_button(menu)
-	var hint := "PULL THE STRING TO FLY\nLET GO TO TURN"
+	var hint := "STEER LEFT / RIGHT\nHOLD PULL TO FLY + CUT"
 	if not OS.has_feature("mobile"):
-		hint = "HOLD DOWN TO PULL\nLET GO TO TURN"
+		hint = "A D: STEER\nHOLD SPACE: PULL + CUT"
 	menu.add_child(UiStyle.label(hint, 2))
 	_add_spacer(menu)
 	_add_menu_footer(menu)
@@ -162,7 +168,9 @@ func _show_wear() -> void:
 		var bar := _wears[i]
 		bar.visible = i < rivals.size() and rivals[i].wear > 0.03 and rivals[i].mood != KiteDuel.Mood.FALLING
 		if bar.visible:
-			bar.position = (camera.unproject_position(Kites.place(rivals[i].at + Vector2(0, 1.45))) - WEAR_BAR * 0.5 - Vector2(0, STRIP_HEIGHT)).round()
+			var next_pos := (camera.unproject_position(Kites.place(rivals[i].at + Vector2(0, 1.45))) - WEAR_BAR * 0.5 - Vector2(0, STRIP_HEIGHT)).round()
+			if bar.position != next_pos:
+				bar.position = next_pos
 			bar.set_ratio(1.0 - rivals[i].wear)
 
 

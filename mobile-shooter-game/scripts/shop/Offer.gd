@@ -65,9 +65,13 @@ func close() -> void:
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	_buy.text = Loc.t(&"one_moment") if _shop.is_waiting else _price_tag()
-	_buy.disabled = _shop.is_waiting
-	_restore.disabled = _shop.is_waiting
+	var next_text := Loc.t(&"one_moment") if _shop.is_waiting else _price_tag()
+	if _buy.text != next_text:
+		_buy.text = next_text
+	if _buy.disabled != _shop.is_waiting:
+		_buy.disabled = _shop.is_waiting
+	if _restore.disabled != _shop.is_waiting:
+		_restore.disabled = _shop.is_waiting
 
 
 func _refresh() -> void:

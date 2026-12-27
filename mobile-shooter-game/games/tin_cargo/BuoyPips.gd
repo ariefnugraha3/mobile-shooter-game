@@ -7,6 +7,13 @@ const RING := ["..###..", ".#o#o#.", "#o...o#", "##...##", "#o...o#", ".#o#o#.",
 const CELL := 2
 const STEP := 17
 
+var total := TinCargo.MAX_BUOYS:
+	set(value):
+		if total != value and value > 0:
+			total = value
+			custom_minimum_size = Vector2(STEP * total - 3, 7 * CELL)
+			queue_redraw()
+
 var count := -1:
 	set(value):
 		if count != value:
@@ -16,11 +23,11 @@ var count := -1:
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(STEP * TinCargo.MAX_BUOYS - 3, 7 * CELL)
+	custom_minimum_size = Vector2(STEP * total - 3, 7 * CELL)
 
 
 func _draw() -> void:
-	for i in TinCargo.MAX_BUOYS:
+	for i in total:
 		for y in RING.size():
 			for x in 7:
 				var pixel: String = RING[y][x]

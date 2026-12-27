@@ -20,35 +20,31 @@ const FLOOR := 2.5
 const CEILING := 10.4
 const HAND := Vector2(0.25, 0.75)
 
-# radians a second while the line is loose, always clockwise
-const SPIN := 3.6
-const GLIDE := 1.2
-const PULL_SPEED := 7.5
-# strokes a second for a line that runs as fast as it can
-const FULL := 2.6
-# how fast it runs out by itself
-const RUN := 0.4
-const SINK := 0.45
-const GUST := 0.7
+# radians a second when steering left or right
+const TURN_SPEED := 3.4
+const GLIDE := 2.0
+const PULL_SPEED := 7.8
+const SINK := 0.12
+const GUST := 0.35
 
 # what a line that runs does to the other one, a second
-const BITE := 0.62
-const REST_BITE := 0.05
-const HARM := 0.36
-const COVER := 0.8
-const SCRAPE := 0.09
-const SHARPER := 0.013
-const TOUGHER := 0.02
+const BITE := 0.95
+const REST_BITE := 0.08
+const HARM := 0.24
+const COVER := 0.85
+const SCRAPE := 0.04
+const SHARPER := 0.011
+const TOUGHER := 0.016
 # thread won back with a kite that was caught
-const HEAL := 0.15
-const CATCH := 1.05
+const HEAL := 0.22
+const CATCH := 1.55
 # it has to fall for a moment first
-const LOOSE_TIME := 0.7
+const LOOSE_TIME := 0.55
 
-const WARN_TIME := 1.25
-const WARN_LEAST := 0.5
-const REST_TIME := 2.0
-const REST_LEAST := 0.7
+const WARN_TIME := 1.45
+const WARN_LEAST := 0.65
+const REST_TIME := 2.4
+const REST_LEAST := 0.95
 const HOMES := [3.7, -3.7, 2.5]
 const SPECS := {
 	Kind.DIAMOND: {"pace": 2.0, "tough": 1.0, "pull": 1.0, "points": 100},
@@ -88,9 +84,36 @@ var time := 0.0
 # nobody new comes, as between two places
 var is_calm := false
 var is_over := false
+var bite := BITE
+var harm := HARM
+var scrape := SCRAPE
+var heal := HEAL
+var sharper := SHARPER
+var tougher := TOUGHER
+var warn_time := WARN_TIME
+var warn_least := WARN_LEAST
+var rest_time := REST_TIME
+var rest_least := REST_LEAST
+var two_from := 8
+var three_from := 34
 
 var _next_in := 0.0
 var _scraped := 0.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	bite = float(Difficulty.pick(level, 1.25, BITE, 0.65))
+	harm = float(Difficulty.pick(level, 0.15, HARM, 0.38))
+	scrape = float(Difficulty.pick(level, 0.02, SCRAPE, 0.08))
+	heal = float(Difficulty.pick(level, 0.3, HEAL, 0.14))
+	sharper = float(Difficulty.pick(level, 0.007, SHARPER, 0.016))
+	tougher = float(Difficulty.pick(level, 0.01, TOUGHER, 0.026))
+	warn_time = float(Difficulty.pick(level, 1.8, WARN_TIME, 1.0))
+	warn_least = float(Difficulty.pick(level, 0.9, WARN_LEAST, 0.45))
+	rest_time = float(Difficulty.pick(level, 2.8, REST_TIME, 1.6))
+	rest_least = float(Difficulty.pick(level, 1.2, REST_LEAST, 0.6))
+	two_from = int(Difficulty.pick(level, 12, 8, 4))
+	three_from = int(Difficulty.pick(level, 50, 34, 18))
 
 
 func reset() -> void:
@@ -108,11 +131,11 @@ func reset() -> void:
 	_scraped = 0.0
 
 
-# pulled: strokes of a hand since the last step, letting the line out is negative
-func step(delta: float, is_held: bool, pulled: float) -> void:
+# steer: -1 left, +1 right; is_pulling: hold PULL to fly fast and slice strings
+func step(delta: float, steer: float, is_pulling: bool) -> void:
 	time += delta
 	wind = sin(time * 0.31) * 0.6 + sin(time * 0.83 + 1.0) * 0.4
-	_fly(delta, is_held, pulled)
+	_fly(delta, steer, is_pulling)
 	for rival in rivals:
 		_move(rival, delta)
 	_rub(delta)
@@ -123,11 +146,11 @@ func step(delta: float, is_held: bool, pulled: float) -> void:
 
 
 func crowd() -> int:
-	return 1 if met < 6 else (2 if met < 30 else 3)
+	return 1 if met < two_from else (2 if met < three_from else 3)
 
 
 func sharpness() -> float:
-	return 0.75 + met * SHARPER
+	return 0.75 + met * sharper
 
 
 # nobody left but those who fall
@@ -145,19 +168,18 @@ static func crossing(a: Kite, b: Kite) -> Vector2:
 	return Vector2.INF if point == null else point as Vector2
 
 
-func _fly(delta: float, is_held: bool, pulled: float) -> void:
+func _fly(delta: float, steer: float, is_pulling: bool) -> void:
 	if is_over:
 		_tumble(mine, delta)
 		return
-	var speed := pulled / delta / FULL
-	mine.is_loose = not is_held or speed < -0.05
-	var rate := clampf(absf(speed), 0.0, 1.0) if is_held else RUN
-	mine.rate = lerpf(mine.rate, rate, 1.0 - exp(-delta * 12.0))
-	var goal := way(mine.nose) * (GLIDE + maxf(clampf(speed, 0.0, 1.0), 0.0) * PULL_SPEED)
-	if mine.is_loose:
-		mine.nose = fposmod(mine.nose + SPIN * delta, TAU)
-		goal = Vector2(wind * GUST, -SINK)
-	mine.velocity = mine.velocity.lerp(goal, 1.0 - exp(-delta * (5.0 if mine.is_loose else 9.0)))
+	mine.nose = fposmod(mine.nose + clampf(steer, -1.0, 1.0) * TURN_SPEED * delta, TAU)
+	mine.is_loose = not is_pulling
+	var target_rate := 1.0 if is_pulling else 0.15
+	mine.rate = lerpf(mine.rate, target_rate, 1.0 - exp(-delta * 14.0))
+	var goal := way(mine.nose) * (PULL_SPEED if is_pulling else GLIDE)
+	if not is_pulling:
+		goal += Vector2(wind * GUST, -SINK)
+	mine.velocity = mine.velocity.lerp(goal, 1.0 - exp(-delta * (10.0 if is_pulling else 6.0)))
 	mine.at += mine.velocity * delta
 	mine.at = Vector2(clampf(mine.at.x, -WIDTH, WIDTH), minf(mine.at.y, CEILING))
 	_scraped -= delta
@@ -168,7 +190,7 @@ func _fly(delta: float, is_held: bool, pulled: float) -> void:
 		if _scraped <= 0.0:
 			_scraped = 1.0
 			scraped.emit()
-			_fray(SCRAPE)
+			_fray(scrape)
 
 
 func _move(rival: Kite, delta: float) -> void:
@@ -182,7 +204,7 @@ func _move(rival: Kite, delta: float) -> void:
 			_tumble(rival, delta)
 			if not is_over and rival.left > LOOSE_TIME and rival.at.distance_to(mine.at) < CATCH:
 				rival.is_gone = true
-				mine.wear = maxf(mine.wear - HEAL, 0.0)
+				mine.wear = maxf(mine.wear - heal, 0.0)
 				caught.emit(rival)
 			return
 		Mood.ARRIVE:
@@ -214,7 +236,7 @@ func _move(rival: Kite, delta: float) -> void:
 			rate = 1.0
 			pace *= 1.2
 			if rival.left <= 0.0:
-				_set_mood(rival, Mood.REST, maxf(REST_TIME - met * 0.022, REST_LEAST) * randf_range(0.9, 1.2))
+				_set_mood(rival, Mood.REST, maxf(rest_time - met * 0.022, rest_least) * randf_range(0.9, 1.2))
 				rival.goal = rival.at + Vector2(0, -0.8)
 		Mood.REST:
 			pace *= 0.25
@@ -239,14 +261,14 @@ func _rub(delta: float) -> void:
 		rival.touch = crossing(mine, rival)
 		if rival.touch == Vector2.INF:
 			continue
-		rival.wear += (REST_BITE + BITE * mine.rate) * delta / (float(SPECS[rival.kind].tough) * (1.0 + met * TOUGHER))
+		rival.wear += (REST_BITE + bite * mine.rate) * delta / (float(SPECS[rival.kind].tough) * (1.0 + met * tougher))
 		if rival.wear >= 1.0:
 			_let_fall(rival)
 			cuts += 1
 			_next_in = maxf(_next_in, randf_range(1.6, 2.6))
 			cut.emit(rival)
 			continue
-		_fray(HARM * rival.rate * (1.0 - COVER * mine.rate) * sharpness() * delta)
+		_fray(harm * rival.rate * (1.0 - COVER * mine.rate) * sharpness() * delta)
 
 
 func _fray(harm: float) -> void:
@@ -294,7 +316,7 @@ func _own_sky(rival: Kite) -> Vector2:
 
 
 func _warn_time() -> float:
-	return maxf(WARN_TIME - met * 0.014, WARN_LEAST)
+	return maxf(warn_time - met * 0.014, warn_least)
 
 
 func _set_mood(rival: Kite, mood: Mood, seconds: float) -> void:

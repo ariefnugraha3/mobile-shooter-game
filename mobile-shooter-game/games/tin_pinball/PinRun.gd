@@ -37,6 +37,7 @@ var is_waiting := true
 var in_lane := true
 var is_gone := false
 var pull := PULL.x
+var pull_scale := 1.0
 # left and right, angles seen from the hinge towards the middle
 var angles := [REST, REST]
 var turns := [0.0, 0.0]
@@ -47,9 +48,14 @@ var _still := 0.0
 var _is_held := false
 
 
+func apply_difficulty(level: Difficulty.Level) -> void:
+	pull_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.18))
+	table.apply_difficulty(level)
+
+
 func setup(number: int, first_theme: int) -> void:
 	table.setup(number, first_theme)
-	pull = PULL.x + PULL.y * number
+	pull = (PULL.x + PULL.y * number) * pull_scale
 	reload()
 
 

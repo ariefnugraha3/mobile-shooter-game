@@ -60,14 +60,41 @@ var streak := 0
 var longest := 0
 var is_calm := false
 var is_over := false
+var max_fuses := FUSES
+var patience := PATIENCE
+var hurry := HURRY
+var pause := PAUSE
+var denser := DENSER
+var talk := TALK
+var wrong_cost := WRONG_COST
+var urgent_from := URGENT_FROM
+var urgent_odds := URGENT_ODDS
+var urgent_pace := URGENT_PACE
+var fuse_streak := FUSE_STREAK
+var ringing_most := RINGING_MOST
 
 var _next_in := 0.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	max_fuses = int(Difficulty.pick(level, FUSES, FUSES, 4))
+	patience = float(Difficulty.pick(level, 20.0, PATIENCE, 11.5))
+	hurry = float(Difficulty.pick(level, 0.011, HURRY, 0.025))
+	pause = float(Difficulty.pick(level, 5.2, PAUSE, 3.2))
+	denser = float(Difficulty.pick(level, 0.018, DENSER, 0.038))
+	talk = Difficulty.pick(level, Vector2(3.8, 6.5), TALK, Vector2(5.2, 9.2))
+	wrong_cost = float(Difficulty.pick(level, 0.12, WRONG_COST, 0.35))
+	urgent_from = int(Difficulty.pick(level, 15, URGENT_FROM, 4))
+	urgent_odds = float(Difficulty.pick(level, 0.08, URGENT_ODDS, 0.24))
+	urgent_pace = float(Difficulty.pick(level, 1.45, URGENT_PACE, 2.2))
+	fuse_streak = int(Difficulty.pick(level, 8, FUSE_STREAK, 18))
+	ringing_most = int(Difficulty.pick(level, 3, RINGING_MOST, RINGING_MOST))
 
 
 func reset() -> void:
 	calls = 0
 	linked = 0
-	fuses = FUSES
+	fuses = max_fuses
 	streak = 0
 	longest = 0
 	is_calm = false
@@ -98,7 +125,7 @@ func step(delta: float) -> void:
 			State.RINGING:
 				# nobody can blame the exchange while the other one is still talking
 				if houses[one.other].state != State.TALKING:
-					one.patience -= delta / patience_time() * (URGENT_PACE if one.is_urgent else 1.0)
+					one.patience -= delta / patience_time() * (urgent_pace if one.is_urgent else 1.0)
 				if one.patience <= 0.0:
 					_storm(i)
 			State.TALKING:
@@ -108,12 +135,12 @@ func step(delta: float) -> void:
 					if one.other > i or houses[one.other].state == State.DONE:
 						hung_up.emit(i, one.other)
 	_next_in -= delta
-	if _next_in <= 0.0 and not is_calm and _count(State.RINGING) < RINGING_MOST:
+	if _next_in <= 0.0 and not is_calm and _count(State.RINGING) < ringing_most:
 		_ring()
 
 
 func patience_time() -> float:
-	return PATIENCE / (1.0 + calls * HURRY)
+	return patience / (1.0 + calls * hurry)
 
 
 func times() -> int:
@@ -139,14 +166,14 @@ func link(a: int, b: int) -> bool:
 		streak = 0
 		for i: int in [a, b]:
 			if houses[i].state == State.RINGING:
-				houses[i].patience = maxf(houses[i].patience - WRONG_COST, 0.02)
+				houses[i].patience = maxf(houses[i].patience - wrong_cost, 0.02)
 		return false
 	streak += 1
 	longest = maxi(longest, streak)
 	linked += 1
 	here += 1
 	var gain := roundi((20.0 + 30.0 * caller.patience) * (2.0 if caller.is_urgent else 1.0)) * times()
-	var long := randf_range(TALK.x, TALK.y) / (1.0 + calls * SHORTER)
+	var long := randf_range(talk.x, talk.y) / (1.0 + calls * SHORTER)
 	# whoever was calling as well has to wait
 	for i: int in [from, to]:
 		houses[i].state = State.TALKING
@@ -155,7 +182,7 @@ func link(a: int, b: int) -> bool:
 	houses[to].other = from
 	houses[to].patience = 1.0
 	connected.emit(from, to, gain)
-	if streak % FUSE_STREAK == 0 and fuses < FUSES:
+	if streak % fuse_streak == 0 and fuses < max_fuses:
 		fuses += 1
 		fuse_back.emit()
 	return true
@@ -210,9 +237,9 @@ func _ring() -> void:
 	one.state = State.RINGING
 	one.other = others.pick_random()
 	one.patience = 1.0
-	one.is_urgent = calls >= URGENT_FROM and randf() < URGENT_ODDS
+	one.is_urgent = calls >= urgent_from and randf() < urgent_odds
 	calls += 1
-	_next_in = PAUSE / (1.0 + calls * DENSER) * randf_range(0.8, 1.2) + (2.0 if calls <= 3 else 0.0)
+	_next_in = pause / (1.0 + calls * denser) * randf_range(0.8, 1.2) + (2.0 if calls <= 3 else 0.0)
 	rang.emit(from)
 
 

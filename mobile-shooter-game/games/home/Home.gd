@@ -10,7 +10,7 @@ signal settings_changed
 
 enum SettingsPage { NONE, LIST, REMOVE_ADS, PRIVACY, CREDITS }
 
-const SETTINGS_COUNT := 6
+const SETTINGS_COUNT := 7
 const CREDITS_PAGES := 4
 const BOOT_TIME := 1.7
 const LAUNCH_TIME := 0.42
@@ -57,6 +57,10 @@ var _from_height := 0.0
 var _from_row := 0
 var _from_index := 0
 var _is_dragging := false
+var _last_aim_height := NAN
+var _last_aim_zoom := -1.0
+var _last_aim_shift := NAN
+var _last_aim_width := -1
 
 @onready var pad: ButtonPad = console.pad
 @onready var _camera: Camera3D = %Camera3D
@@ -95,12 +99,22 @@ func _process(delta: float) -> void:
 		_on_cross(to)
 	_shelf.step(delta)
 	if not _is_dragging:
-		_height = lerpf(_height, _rest_height(), 1.0 - exp(-delta * GLIDE))
+		var target := _rest_height()
+		if absf(_height - target) < 0.0005:
+			_height = target
+		else:
+			_height = lerpf(_height, target, 1.0 - exp(-delta * GLIDE))
 	_aim()
 
 
 # touches on the picture. a tap picks, another one plays, a drag moves the shelf
 func _unhandled_input(event: InputEvent) -> void:
+	if console.is_held():
+		return
+	if event is InputEventKey:
+		var code := (event as InputEventKey).physical_keycode
+		if code == KEY_ESCAPE or code == KEY_BACK:
+			return
 	if event is InputEventScreenTouch:
 		_touch(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag:
@@ -112,6 +126,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_touch(MOUSE, event.position, event.pressed)
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			move(Vector2i.UP if event.button_index == MOUSE_BUTTON_WHEEL_UP else Vector2i.DOWN)
+
+
+func is_launching() -> bool:
+	return _is_launching
 
 
 # top shell pill on the main menu is SETTINGS (or skips boot splash)
@@ -188,6 +206,10 @@ func settings_ok() -> void:
 				5:
 					credits_page = 0
 					settings_page = SettingsPage.CREDITS
+					console.audio.play(&"move")
+					settings_changed.emit()
+				6:
+					console.next_quality()
 					console.audio.play(&"move")
 					settings_changed.emit()
 		SettingsPage.REMOVE_ADS:
@@ -342,7 +364,7 @@ func _on_cross(by: Vector2i) -> void:
 		settings_index = posmod(settings_index + by.y, SETTINGS_COUNT)
 		console.audio.play(&"move")
 		settings_changed.emit()
-	elif by.x != 0 and settings_index in [0, 1, 2]:
+	elif by.x != 0 and settings_index in [0, 1, 2, 6]:
 		settings_ok()
 
 
@@ -393,7 +415,14 @@ func _fit_camera() -> void:
 
 
 func _aim() -> void:
-	var distance := console.picture.size.x * 0.5 / _zoom / tan(deg_to_rad(FOV * 0.5))
+	var width := console.picture.size.x
+	if width == _last_aim_width and _height == _last_aim_height and _zoom == _last_aim_zoom and _shift == _last_aim_shift:
+		return
+	_last_aim_width = width
+	_last_aim_height = _height
+	_last_aim_zoom = _zoom
+	_last_aim_shift = _shift
+	var distance := width * 0.5 / _zoom / tan(deg_to_rad(FOV * 0.5))
 	_camera.basis = Basis(Vector3.RIGHT, -TILT)
 	_camera.position = Vector3(0, _height, 0) + _camera.basis.z * distance - _camera.basis.y * _shift
 

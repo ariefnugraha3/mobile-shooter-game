@@ -18,6 +18,10 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_lost := -1
+var _last_limit := -1
+var _last_wind_key := 0
 
 @onready var _game: TinFire = owner
 
@@ -32,21 +36,31 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.street.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.street.place_name())
 	var blaze := _game.blaze
 	_progress.set_ratio(1.0 - float(blaze.fires_left()) / _most)
 	_most = maxi(blaze.fires_left(), _most) if blaze.clock > 0.0 else blaze.fires_left()
-	_lost.text = "LOST %d/%d" % [blaze.lost, blaze.limit]
-	_lost.add_theme_color_override("font_color", UiStyle.RED if blaze.lost >= blaze.limit - 1 else UiStyle.INK)
+	if blaze.lost != _last_lost or blaze.limit != _last_limit:
+		_last_lost = blaze.lost
+		_last_limit = blaze.limit
+		_lost.text = "LOST %d/%d" % [blaze.lost, blaze.limit]
+	set_label_color(_lost, UiStyle.RED if blaze.lost >= blaze.limit - 1 else UiStyle.INK)
 	_health.set_ratio(1.0 - float(blaze.lost) / blaze.limit)
 	var blows := _game.hose.wind
 	_wind.visible = absf(blows) > 0.05
-	_wind.text = "WIND " + (">" if blows > 0.0 else "<").repeat(clampi(ceili(absf(blows) * 3.0), 1, 3))
+	if _wind.visible:
+		var strength := clampi(ceili(absf(blows) * 3.0), 1, 3)
+		var wind_key := strength if blows > 0.0 else -strength
+		if wind_key != _last_wind_key:
+			_last_wind_key = wind_key
+			_wind.text = "WIND " + (">" if blows > 0.0 else "<").repeat(strength)
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 

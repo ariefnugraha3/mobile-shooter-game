@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 	_score.text = "%06d" % _game.score()
 	_place.text = _game.table_name()
 	_progress.set_ratio(float(_game.table().done()) / _game.table().total())
-	_balls.show_lit(_game.balls)
+	_balls.show_lit(_game.balls, _game.max_balls())
 	_worth.text = "X%s" % String.num(_game.worth(), 2) if _game.number > 0 else ""
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0

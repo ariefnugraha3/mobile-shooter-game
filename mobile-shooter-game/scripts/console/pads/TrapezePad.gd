@@ -1,52 +1,56 @@
 class_name TrapezePad
 extends ControlPad
 
-# a bar to hang on to. a thumb anywhere on the deck holds it
+# one big button to jump off the bar and grab the next one; tapping anywhere on the deck presses it
 
-const SIDE_PRINT := 240.0
+const BUTTON_RADIUS := 88.0
 
-var grip := GripBar.new()
+var action := PadButton.round_button("JUMP", BUTTON_RADIUS, 30)
 
-var _prints: Array[Label] = [ControlPad.print_label("SLIDE TO SWING"), ControlPad.print_label("LET GO TO FLY")]
+var _is_flying := false
 
 
 func _init() -> void:
 	super()
-	parts = [grip]
-	for label in _prints:
-		label.size.x = SIDE_PRINT
-		add_child(label)
-	add_child(grip)
+	action.keys = [KEY_SPACE, KEY_UP, KEY_W]
+	action.set_caption("TAP ON GREEN")
+	parts = [action]
+	add_child(action)
 	resized.connect(_arrange)
 
 
 func paint(skin: Dictionary) -> void:
-	grip.paint(skin.mid, skin.fire if skin.fire.get_luminance() > 0.24 else skin.right)
-	for label in _prints:
-		label.add_theme_color_override("font_color", skin.print_side)
+	var face: Color = skin.fire if skin.fire.get_luminance() > 0.24 else skin.right
+	action.paint(face, skin.print_mid if skin.grip < 0.5 else skin.print_side)
+
+
+func set_flying(flying: bool) -> void:
+	if _is_flying == flying:
+		return
+	_is_flying = flying
+	ControlPad.set_print_text(action._letter, "GRAB" if flying else "JUMP")
+	action.set_caption("TAP TO CATCH" if flying else "TAP ON GREEN")
+
+
+func is_held() -> bool:
+	return action.is_held
 
 
 func reset() -> void:
-	grip.release()
+	action.release()
+	set_flying(false)
 
 
-func press(index: int, at: Vector2) -> void:
-	if grip.touch_index < 0:
-		grip.press(index, at.x)
-
-
-func drag(index: int, at: Vector2) -> void:
-	if grip.touch_index == index:
-		grip.drag(at.x)
+func press(index: int, _at: Vector2) -> void:
+	action.hold(index, true)
 
 
 func lift(index: int) -> void:
-	if grip.touch_index == index:
-		grip.release()
+	action.hold(index, false)
 
 
 func _arrange() -> void:
-	grip.position = Vector2((size.x - grip.size.x) * 0.5, 46.0 + maxf(size.y - 46.0 - 44.0 - grip.size.y, 0.0) * 0.5)
-	var spread := minf(size.x, PHONE_WIDTH) * 0.19
-	_prints[0].position = Vector2(size.x * 0.5 - spread - SIDE_PRINT * 0.5, grip.position.y + grip.size.y + 8.0)
-	_prints[1].position = Vector2(size.x * 0.5 + spread - SIDE_PRINT * 0.5, grip.position.y + grip.size.y + 8.0)
+	action.position = Vector2((size.x - action.size.x) * 0.5, size.y * 0.5 + 14.0 - action.size.y * 0.5)
+	if action._caption:
+		action._caption.size.x = 240.0
+		action._caption.position = Vector2((action.size.x - 240.0) * 0.5, action.size.y - 10.0)

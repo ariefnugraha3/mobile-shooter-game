@@ -220,7 +220,27 @@ func to_stop() -> float:
 
 # fastest the riders put up with at this point
 func limit(at: float) -> float:
-	return sqrt(SOFT_SIDE / maxf(absf(line.curve(at)), 0.0001))
+	return sqrt(_soft_side() / maxf(absf(line.curve(at)), 0.0001))
+
+
+func _soft_brake() -> float:
+	return SOFT_BRAKE * float(diff(1.2, 1.0, 0.85))
+
+
+func _soft_side() -> float:
+	return SOFT_SIDE * float(diff(1.2, 1.0, 0.85))
+
+
+func _perfect_at() -> float:
+	return float(diff(0.8, PERFECT_AT, 0.35))
+
+
+func _good_at() -> float:
+	return float(diff(2.2, GOOD_AT, 1.1))
+
+
+func _pace_scale() -> float:
+	return float(diff(0.88, 1.0, 1.12))
 
 
 # lowest safe curve speed limit over the next 40 m (capped at top train speed)
@@ -247,11 +267,11 @@ func throttle_advice() -> int:
 		return -1
 	if notch > 0 and brake > 0.08:
 		return -1
-	if to_stop() < 120.0 and speed > 2.0 and shown_stop() > next_stop() + GOOD_AT and notch > 0:
+	if to_stop() < 120.0 and speed > 2.0 and shown_stop() > next_stop() + _good_at() and notch > 0:
 		return -1
 	if speed < 1.5 and notch == 0 and to_stop() > 1.5 and brake < 0.08:
 		return 1
-	if to_stop() > 80.0 and brake < 0.05 and notch < 3 and speed < minf(limit_ahead() * 0.72, pace(stops + 1) * 0.85):
+	if to_stop() > 80.0 and brake < 0.05 and notch < 3 and speed < minf(limit_ahead() * 0.72, pace(stops + 1) * _pace_scale() * 0.85):
 		return 1
 	return 0
 
@@ -266,11 +286,11 @@ func brake_advice() -> int:
 		return 1
 	if to_stop() < 120.0 and speed > 0.6:
 		var off := shown_stop() - next_stop()
-		if off > GOOD_AT:
+		if off > _good_at():
 			return 1
-		if absf(off) <= GOOD_AT:
+		if absf(off) <= _good_at():
 			return 0
-		if brake > 0.08 and off < -GOOD_AT:
+		if brake > 0.08 and off < -_good_at():
 			return -1
 	return 99
 
@@ -290,7 +310,7 @@ func stopping_point(lever: float) -> float:
 
 # the lever that riders just about put up with
 func soft_lever() -> float:
-	return clampf((SOFT_BRAKE * 0.86 - DRAG) / _grip(s), 0.0, 1.0)
+	return clampf((_soft_brake() * 0.86 - DRAG) / _grip(s), 0.0, 1.0)
 
 
 # the stop the player is shown: with the brake as it is, or with a gentle one
@@ -386,7 +406,7 @@ func _reset(place: int) -> void:
 	_open_station(_stations[0], s)
 	for i in 2:
 		_plan_leg()
-	time_left = START_TIME + (_ahead[1].stop_at - s) / pace(1)
+	time_left = float(diff(20.0, START_TIME, 10.0)) + (_ahead[1].stop_at - s) / (pace(1) * _pace_scale())
 	phase = Phase.LAYING
 
 
@@ -412,8 +432,12 @@ func _plan_leg() -> void:
 	line.plan(from, to, hard, ExpressPlaces.ALL[railway.next_place()].hills)
 	# the one left longest ago is out of sight
 	var free := _stations.filter(func(station: Station) -> bool: return not station in _ahead)
-	free.sort_custom(func(a: Station, b: Station) -> bool: return a.stop_at < b.stop_at)
+	free.sort_custom(_cmp_station_stop)
 	_open_station(free[0], to)
+
+
+static func _cmp_station_stop(a: Station, b: Station) -> bool:
+	return a.stop_at < b.stop_at
 
 
 # somebody stands on the rails, away from the platforms
@@ -427,7 +451,7 @@ func _let_out(from: float, to: float) -> void:
 			one.s = lerpf(from + 75.0, to - 75.0, share)
 			one.kind = ExpressPlaces.ALL[railway.mix_at(one.s)[1]].beast
 			one.is_out = true
-			one.nerve = lerpf(NERVE_FROM, NERVE_TO, hardness()) * randf_range(0.7, 1.2)
+			one.nerve = lerpf(NERVE_FROM, NERVE_TO, hardness()) * float(diff(0.75, 1.0, 1.3)) * randf_range(0.7, 1.2)
 			one.gone = 0.0
 			one.side = 1.0 if randf() < 0.5 else -1.0
 			one.toss = Vector3.ZERO
@@ -488,10 +512,10 @@ func _drive(delta: float) -> void:
 	var lengthwise := (pull - brake * _grip(s) - DRAG) if speed > 0.0 else 0.0
 	var felt := Vector2(speed * speed * line.curve(s), lengthwise)
 	train.force = train.force.lerp(felt, 1.0 - exp(-delta / FORCE_LAG))
-	var strain := Vector2(train.force.x / SOFT_SIDE, train.force.y / SOFT_BRAKE).length()
+	var strain := Vector2(train.force.x / _soft_side(), train.force.y / _soft_brake()).length()
 	unease = unease + (0.5 + (strain - 1.0) * 2.4) * delta if strain > 1.0 else maxf(unease - delta * 0.7, 0.0)
 	if unease >= 1.0:
-		_jolt(JOLT_COST, "HATS OFF!")
+		_jolt(float(diff(2.0, JOLT_COST, 4.5)), "HATS OFF!")
 
 
 func _jolt(cost: float, why: String) -> void:
@@ -543,9 +567,13 @@ static func mark(off: float) -> Mark:
 	return Mark.PERFECT if off <= PERFECT_AT else (Mark.GOOD if off <= GOOD_AT else Mark.FAIR)
 
 
+func _mark(off: float) -> Mark:
+	return Mark.PERFECT if off <= _perfect_at() else (Mark.GOOD if off <= _good_at() else Mark.FAIR)
+
+
 func _arrive(off: float) -> void:
 	var at := _ahead[0]
-	var how := mark(off)
+	var how := _mark(off)
 	streak = 0 if how == Mark.FAIR else streak + 1
 	stops += 1
 	perfect += int(how == Mark.PERFECT)
@@ -565,7 +593,7 @@ func _arrive(off: float) -> void:
 
 # seconds for the leg that starts here
 func _leg_time() -> float:
-	return (_ahead[1].stop_at - next_stop()) / pace(stops + 1)
+	return (_ahead[1].stop_at - next_stop()) / (pace(stops + 1) * _pace_scale())
 
 
 func _open_doors() -> void:
@@ -647,7 +675,7 @@ func _meet_beasts(delta: float) -> void:
 			one.toss = Vector3(one.side * 5.0, 7.0, 0)
 			speed *= 0.4
 			_sound(&"crash")
-			_jolt(BUMP_COST, "BUMP!")
+			_jolt(float(diff(2.0, BUMP_COST, 4.5)), "BUMP!")
 
 
 func next_beast() -> Standing:
@@ -709,9 +737,9 @@ func _show_marker() -> void:
 	var color := Color("e8e4d4")
 	if brake > soft_lever() * 1.05:
 		color = Color("ff5a32")
-	elif absf(off) <= GOOD_AT:
+	elif absf(off) <= _good_at():
 		color = Color("6cf06a")
-	elif off > GOOD_AT:
+	elif off > _good_at():
 		color = Color("ff5a32")
 	elif brake > 0.08:
 		color = Color("ffd24a")
@@ -803,7 +831,7 @@ func _build_backdrop() -> void:
 	_entities.add_child(_backdrop)
 
 	_air.emitting = false
-	_air.amount = 50
+	_air.amount = maxi(8, roundi(50 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 1.6
 	_air.mesh = MeshFactory.cube(0.12)
 	_air.material_override = MaterialFactory.unshaded_vertex()

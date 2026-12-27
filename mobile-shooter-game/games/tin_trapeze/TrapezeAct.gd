@@ -20,32 +20,33 @@ const PIVOT_Y := 9.7
 const NET := 0.6
 const GRAVITY := 14.0
 const FLY_GRAVITY := 10.0
-# what leaning with the swing adds, and what is lost
-const PUSH := 1.75
-const DRAG := 0.1
+# automatic pumping while hanging builds a reliable launch swing
+const AUTO_PUMP := 1.45
+const TARGET_SWING := 1.15
+const DRAG := 0.08
 const WIDEST := 1.32
 const KICK := 1.12
 # how much of the flight goes on into the next swing
 const CARRY := 0.5
 # how near the bar has to be, and what counts as clean
-const REACH := 0.95
-const CLEAN := 0.4
-# hands close this long after the touch
-const CLOSE := 0.42
+const REACH := 1.4
+const CLEAN := 0.72
+# hands stay ready this long after tapping grab (or while held)
+const CLOSE := 0.9
 const TURN_TIME := 0.62
 
-const CHEER_START := 0.75
-const DRAIN := 0.019
-const DRAIN_MORE := 0.0004
-const CATCH_CHEER := 0.12
+const CHEER_START := 0.8
+const DRAIN := 0.012
+const DRAIN_MORE := 0.00025
+const CATCH_CHEER := 0.16
 const TURN_CHEER := 0.035
 const CLEAN_CHEER := 0.05
 const HOOP_CHEER := 0.05
-const FALL_COST := 0.19
-const CLIMB_TIME := 1.7
+const FALL_COST := 0.12
+const CLIMB_TIME := 1.5
 
-const GAP_FROM := 5.3
-const GAP_TO := 6.5
+const GAP_FROM := 4.8
+const GAP_TO := 5.85
 const LENGTHS := {Kind.BAR: 3.2, Kind.SHORT: 2.5, Kind.TROLLEY: 3.2, Kind.PARTNER: 3.0}
 
 
@@ -98,9 +99,29 @@ var is_over := false
 # seconds the hands stay closed, and whether they are still down
 var closing := 0.0
 var is_held := true
+var cheer_start := CHEER_START
+var drain_base := DRAIN
+var drain_more := DRAIN_MORE
+var catch_cheer := CATCH_CHEER
+var fall_cost := FALL_COST
+var reach := REACH
+var close_time := CLOSE
+var sway_scale := 1.0
 
 var _fall_left := 0.0
 var _flown := 0.0
+var _catching := false
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	cheer_start = float(Difficulty.pick(level, 0.9, CHEER_START, 0.7))
+	drain_base = float(Difficulty.pick(level, 0.008, DRAIN, 0.018))
+	drain_more = float(Difficulty.pick(level, 0.00015, DRAIN_MORE, 0.00045))
+	catch_cheer = float(Difficulty.pick(level, 0.2, CATCH_CHEER, 0.12))
+	fall_cost = float(Difficulty.pick(level, 0.08, FALL_COST, 0.18))
+	reach = float(Difficulty.pick(level, 1.65, REACH, 1.1))
+	close_time = float(Difficulty.pick(level, 1.15, CLOSE, 0.65))
+	sway_scale = float(Difficulty.pick(level, 0.55, 1.0, 1.35))
 
 
 func reset() -> void:
@@ -109,12 +130,13 @@ func reset() -> void:
 	on = 0
 	lean = 0.0
 	time = 0.0
-	cheer = CHEER_START
+	cheer = cheer_start
 	catches = 0
 	streak = 0
 	is_over = false
-	is_held = true
+	is_held = false
 	closing = 0.0
+	_catching = false
 	turned = 0.0
 	turns = 0
 	var first := Rig.new()
@@ -126,23 +148,30 @@ func reset() -> void:
 	velocity = Vector2.ZERO
 
 
-# holding hangs on, letting go flies, touching again reaches for the bar
-func step(delta: float, holds: bool, leaning: float) -> void:
+# one-button flow: tap to jump when hanging, tap or hold to catch while flying
+func step(delta: float, holds: bool) -> void:
 	time += delta
 	var is_new := holds and not is_held
 	is_held = holds
-	closing = CLOSE if is_new else maxf(closing - delta, 0.0)
 	for rig in rigs:
 		if mode != Mode.HANG or rig != rigs[on]:
 			rig.angle = rig.wide * sin(rig.phase + time * rig.pace())
 			rig.speed = rig.wide * rig.pace() * cos(rig.phase + time * rig.pace())
 	match mode:
 		Mode.HANG:
-			lean = lerpf(lean, leaning, 1.0 - exp(-delta * 14.0))
 			_swing(rigs[on], delta)
-			if not holds and not is_over:
+			if is_new and not is_over:
 				_let_go()
 		Mode.FLY:
+			if is_new:
+				_catching = true
+				closing = close_time
+			elif _catching and holds:
+				closing = maxf(closing, 0.15)
+			else:
+				closing = maxf(closing - delta, 0.0)
+				if closing <= 0.0:
+					_catching = false
 			_fly(delta, is_new)
 		Mode.FALL:
 			_drop(delta)
@@ -180,7 +209,7 @@ func meeting() -> Vector2:
 
 
 func drain() -> float:
-	return DRAIN + catches * DRAIN_MORE
+	return drain_base + catches * drain_more
 
 
 func times() -> int:
@@ -193,7 +222,15 @@ func _launch() -> Vector2:
 
 
 func _swing(one: Rig, delta: float) -> void:
-	one.speed += (-GRAVITY / one.length * sin(one.angle) + PUSH * lean - DRAG * one.speed) * delta
+	var energy := 0.5 * one.speed * one.speed + (GRAVITY / one.length) * (1.0 - cos(one.angle))
+	var target := (GRAVITY / one.length) * (1.0 - cos(TARGET_SWING))
+	var way := 1.0 if one.speed >= 0.0 else -1.0
+	if absf(one.speed) < 0.05:
+		way = -1.0 if one.angle > 0.0 else 1.0
+	var wants_pump := energy < target
+	lean = lerpf(lean, way if wants_pump else 0.0, 1.0 - exp(-delta * 10.0))
+	var drive := AUTO_PUMP * way if wants_pump else 0.0
+	one.speed += (-GRAVITY / one.length * sin(one.angle) + drive - DRAG * one.speed) * delta
 	one.angle += one.speed * delta
 	if absf(one.angle) > WIDEST:
 		one.angle = clampf(one.angle, -WIDEST, WIDEST)
@@ -205,10 +242,17 @@ func _swing(one: Rig, delta: float) -> void:
 
 func _let_go() -> void:
 	velocity = _launch()
+	var hit := meeting()
+	if hit.x > 0.15 and hit.y < reach * 0.85:
+		var goal := next_rig().idle_bar(time + hit.x)
+		var aimed := (goal - at - Vector2(0.0, -0.5 * FLY_GRAVITY * hit.x * hit.x)) / hit.x
+		velocity = velocity.lerp(aimed, 0.45)
 	mode = Mode.FLY
 	turned = 0.0
 	turns = 0
 	_flown = 0.0
+	closing = 0.0
+	_catching = false
 	let_go.emit()
 
 
@@ -229,10 +273,10 @@ func _fly(delta: float, is_new: bool) -> void:
 				hooped.emit()
 	if closing > 0.0:
 		for i in range(maxi(on - 1, 0), rigs.size()):
-			if i == on and _flown < 0.5:
+			if i == on and _flown < 0.4:
 				continue
 			var off := at.distance_to(rigs[i].bar(time))
-			if off < REACH:
+			if off < reach:
 				_catch(i, off < CLEAN)
 				return
 	if is_new:
@@ -241,7 +285,7 @@ func _fly(delta: float, is_new: bool) -> void:
 		mode = Mode.FALL
 		_fall_left = CLIMB_TIME
 		streak = 0
-		_please(-FALL_COST)
+		_please(-fall_cost)
 		fell.emit()
 
 
@@ -251,11 +295,12 @@ func _catch(i: int, is_clean: bool) -> void:
 	one.speed = clampf(velocity.dot(along) / one.length * CARRY, -2.4, 2.4)
 	mode = Mode.HANG
 	closing = 0.0
+	_catching = false
 	at = one.bar(time)
 	if i > on:
 		catches += 1
 		streak += 1
-		var gain := CATCH_CHEER + TURN_CHEER * turns + (CLEAN_CHEER if is_clean else 0.0)
+		var gain := catch_cheer + TURN_CHEER * turns + (CLEAN_CHEER if is_clean else 0.0)
 		_please(gain)
 		on = i
 		while rigs.size() < on + 5:
@@ -284,7 +329,7 @@ func _drop(delta: float) -> void:
 		mode = Mode.HANG
 		at = one.bar(time)
 		closing = 0.0
-		is_held = true
+		_catching = false
 		back_up.emit()
 
 
@@ -311,8 +356,8 @@ func _hang_next() -> void:
 		one.kind = Kind.PARTNER
 	one.length = LENGTHS[one.kind]
 	one.x = last.x + lerpf(GAP_FROM, GAP_TO, hard) * randf_range(0.95, 1.05)
-	one.roll = 0.7 if one.kind == Kind.TROLLEY else 0.0
-	one.wide = 0.0 if one.number < 2 else lerpf(0.12, 0.5, hard) * (1.35 if one.kind == Kind.PARTNER else 1.0)
+	one.roll = 0.45 * sway_scale if one.kind == Kind.TROLLEY else 0.0
+	one.wide = 0.0 if one.number < 2 else lerpf(0.08, 0.34, hard) * sway_scale * (1.35 if one.kind == Kind.PARTNER else 1.0)
 	one.phase = randf() * TAU
 	if one.number > 2 and randf() < 0.45:
 		one.hoop = PIVOT_Y - randf_range(2.6, 3.6)

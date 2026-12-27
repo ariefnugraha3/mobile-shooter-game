@@ -30,6 +30,7 @@ var _lights: Array[Light] = []
 var _lamps := Lamps.new()
 var _were_down := {}
 var _was_pulled := false
+var _blink_on := false
 # how much further down everything sits on a tall deck
 var _drop := 0.0
 
@@ -38,7 +39,7 @@ class Lamps extends Control:
 	var pad: RocketPad
 
 	func _draw() -> void:
-		var is_on := fmod(Time.get_ticks_msec() * 0.001, 0.3) < 0.17
+		var is_on := pad._blink_on
 		for i in COLUMNS:
 			var light := pad._lights[i]
 			var is_blinking := light == Light.BAD or light == Light.COMING
@@ -88,8 +89,16 @@ func _process(_delta: float) -> void:
 	if cord.is_pulled and not _was_pulled:
 		pulled.emit()
 	_was_pulled = cord.is_pulled
-	if _lights.any(func(light: Light) -> bool: return light >= Light.BAD):
-		_lamps.queue_redraw()
+	var has_blink := false
+	for light in _lights:
+		if light >= Light.BAD:
+			has_blink = true
+			break
+	if has_blink:
+		var next_blink := fmod(Time.get_ticks_msec() * 0.001, 0.3) < 0.17
+		if next_blink != _blink_on:
+			_blink_on = next_blink
+			_lamps.queue_redraw()
 
 
 func paint(skin: Dictionary) -> void:

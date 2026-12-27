@@ -55,9 +55,9 @@ class Picture extends Control:
 				draw_rect(Rect2(middle + Vector2(-11, -11), Vector2(22, 6)), LoadKey.INK)
 
 	func _ball(at: Vector2, radius: float, color: Color) -> void:
-		draw_circle(at, radius + 2.4, LoadKey.INK)
-		draw_circle(at, radius, color)
-		draw_circle(at - Vector2(radius, radius) * 0.34, radius * 0.28, color.lightened(0.45))
+		draw_circle(at, radius + 2.4, LoadKey.INK, true, -1.0, true)
+		draw_circle(at, radius, color, true, -1.0, true)
+		draw_circle(at - Vector2(radius, radius) * 0.34, radius * 0.28, color.lightened(0.45), true, -1.0, true)
 
 
 func _init(load := Siege.Load.BOULDER, word := "", shortcut := KEY_NONE) -> void:

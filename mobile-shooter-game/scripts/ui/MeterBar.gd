@@ -1,7 +1,11 @@
 class_name MeterBar
 extends Control
 
-var fill := UiStyle.AMBER
+var fill := UiStyle.AMBER:
+	set(value):
+		if fill != value:
+			fill = value
+			queue_redraw()
 
 var _ratio := -1.0
 

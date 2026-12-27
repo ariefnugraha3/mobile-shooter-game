@@ -283,7 +283,7 @@ func _build_ridge() -> void:
 # stays outside, behind the guests
 func _build_air() -> void:
 	_air.emitting = false
-	_air.amount = 50
+	_air.amount = maxi(8, roundi(50 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 4.0
 	_air.preprocess = 3.0
 	_air.mesh = MeshFactory.cube(0.1)

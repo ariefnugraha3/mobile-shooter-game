@@ -16,8 +16,9 @@ var _mark := DropMark.new()
 class DropMark extends Control:
 	var color := Color.WHITE:
 		set(value):
-			color = value
-			queue_redraw()
+			if color != value:
+				color = value
+				queue_redraw()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE

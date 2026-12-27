@@ -51,7 +51,7 @@ func _make_emitter(amount: int, size: float, lifetime: float, speed: float) -> C
 	emitter.emitting = false
 	emitter.one_shot = true
 	emitter.explosiveness = 1.0
-	emitter.amount = amount
+	emitter.amount = maxi(2, roundi(amount * GraphicsQuality.active_particle_scale()))
 	emitter.lifetime = lifetime
 	emitter.mesh = MeshFactory.cube(size)
 	emitter.material_override = MaterialFactory.unshaded_vertex()

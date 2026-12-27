@@ -30,6 +30,10 @@ var _best: Label
 var _over_title: Label
 var _over_stats: Label
 var _over_print: Print
+var _last_score := -1
+var _last_film := -1
+var _last_streak := -1
+var _last_times := -1
 
 @onready var _game: TinSafari = owner
 
@@ -97,39 +101,54 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var safari := _game.safari
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.land.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.land.place_name())
 	_progress.set_ratio(minf(float(safari.here) / TinSafari.CARDS_PER_PLACE, 1.0))
-	_film.text = "FILM %d" % safari.film
-	_film.add_theme_color_override("font_color", UiStyle.RED if safari.film <= 3 else UiStyle.INK)
+	if safari.film != _last_film:
+		_last_film = safari.film
+		_film.text = "FILM %d" % safari.film
+		set_label_color(_film, UiStyle.RED if safari.film <= 3 else UiStyle.INK)
 	_streak.visible = safari.streak > 0
-	_streak.text = "%d  X%d" % [safari.streak, safari.times()]
+	var times := safari.times()
+	if safari.streak != _last_streak or times != _last_times:
+		_last_streak = safari.streak
+		_last_times = times
+		_streak.text = "%d  X%d" % [safari.streak, times]
 	_card.visible = safari.has_card()
 	# nothing is drawn for a card nobody sees, except at first: its light needs shaders of its own
-	_warm -= 1
-	_card_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _card.is_visible_in_tree() or _warm > 0 else SubViewport.UPDATE_DISABLED
+	if _warm > 0:
+		_warm -= 1
+	var next_mode := SubViewport.UPDATE_ALWAYS if _card.is_visible_in_tree() or _warm > 0 else SubViewport.UPDATE_DISABLED
+	if _card_view.render_target_update_mode != next_mode:
+		_card_view.render_target_update_mode = next_mode
 	if _card.visible:
 		if not _game.paused:
 			_card_view.show_wish(safari.wish, safari.wish_act, delta)
-		_wish.text = Safari.Kind.keys()[safari.wish]
-		_wish_act.text = ACTS[safari.wish_act]
+		set_label(_wish, Safari.Kind.keys()[safari.wish])
+		set_label(_wish_act, ACTS[safari.wish_act])
 		_time.set_ratio(safari.time_left)
-		_time.modulate = Color.WHITE if safari.time_left > 0.3 else Color(1.0, 0.5, 0.4)
+		var next_mod := Color.WHITE if safari.time_left > 0.3 else Color(1.0, 0.5, 0.4)
+		if _time.modulate != next_mod:
+			_time.modulate = next_mod
 	_marks.show_at(_game.frame_side(), _game.framing())
 	_flash.color.a = move_toward(_flash.color.a, 0.0, delta * 5.0)
 	var text := _game.advice()
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 	_hint.visible = text != "" and not _popup.visible
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_print_left -= delta
 	_print.visible = _print_left > 0.0
 	if _print.visible:
 		var view := _overlay.size
 		var t := 1.0 - _print_left / PHOTO_TIME
 		var up := smoothstep(0.0, 0.18, t) - smoothstep(0.84, 1.0, t)
-		_print.position = Vector2(view.x - _print.size.x - 8.0, lerpf(view.y + 6.0, view.y - _print.size.y - 8.0, up)).round()
+		var next_pos := Vector2(view.x - _print.size.x - 8.0, lerpf(view.y + 6.0, view.y - _print.size.y - 8.0, up)).round()
+		if _print.position != next_pos:
+			_print.position = next_pos
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

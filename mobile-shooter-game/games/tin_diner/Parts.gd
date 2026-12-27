@@ -29,7 +29,7 @@ static func draw_icon(canvas: CanvasItem, part: Kind, center: Vector2, area: Vec
 				_shape(canvas, [-6.5, -0.9, -5.0, -2.3, 5.0, -2.3, 6.5, -0.9, 6.5, 0.9, 5.0, 2.3, -5.0, 2.3, -6.5, 0.9], color_of.call(paint), grow)
 				if pass_index == 1:
 					for x: float in [-2.4, 2.4]:
-						canvas.draw_line(Vector2(x, -2.3), Vector2(x, 2.3), paint.darkened(0.42), 0.45)
+						canvas.draw_polyline(PackedVector2Array([Vector2(x, -2.3), Vector2(x, 2.3)]), paint.darkened(0.42), 0.45)
 			Kind.GEAR:
 				_block(canvas, Rect2(-6.5, -1.3, 13, 2.6), color_of.call(paint), grow)
 				for i in 4:
@@ -40,7 +40,7 @@ static func draw_icon(canvas: CanvasItem, part: Kind, center: Vector2, area: Vec
 			Kind.SPRING:
 				for i in 4:
 					var y := -2.4 + i * 1.6
-					canvas.draw_line(Vector2(-5.6, y - 0.35), Vector2(5.6, y + 0.35), color_of.call(paint), 0.85 + grow * 2.0)
+					canvas.draw_polyline(PackedVector2Array([Vector2(-5.6, y - 0.35), Vector2(5.6, y + 0.35)]), color_of.call(paint), 0.85 + grow * 2.0)
 				for i in 3:
 					var side := 5.6 if i % 2 == 0 else -5.6
 					canvas.draw_arc(Vector2(side, -1.6 + i * 1.6), 0.8, -PI * 0.5 if side > 0.0 else PI * 0.5, PI * 0.5 if side > 0.0 else PI * 1.5, 8, color_of.call(paint), 0.85 + grow * 2.0)
@@ -72,7 +72,7 @@ static func draw_icon(canvas: CanvasItem, part: Kind, center: Vector2, area: Vec
 						var angle := -0.9 + i * 0.9
 						for side: float in [-1.0, 1.0]:
 							var out := Vector2(cos(angle) * side, sin(angle)) + Vector2(0, -0.1)
-							canvas.draw_line(Vector2(0, -0.8) + out * 3.7, Vector2(0, -0.8) + out * 4.9, Color("d99a1c"), 0.5)
+							canvas.draw_polyline(PackedVector2Array([Vector2(0, -0.8) + out * 3.7, Vector2(0, -0.8) + out * 4.9]), Color("d99a1c"), 0.5)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 

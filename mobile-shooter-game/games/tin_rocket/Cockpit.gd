@@ -62,6 +62,15 @@ var is_over := false
 var lever := 0.0
 var side := 0
 var is_pumping := false
+var base_pace := 1.0
+var faster := FASTER
+var wake_scale := 1.0
+var wear := WEAR
+var repair := REPAIR
+var knocks_from := KNOCKS_FROM
+var knock_warn := KNOCK_WARN
+var knock_hit := KNOCK
+var knock_span := Vector2(13.0, 20.0)
 
 var _need := 0.5
 var _need_goal := 0.5
@@ -70,6 +79,18 @@ var _drift := 1.0
 var _drift_left := 0.0
 var _vent_left := 0.0
 var _knock_in := 0.0
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	base_pace = float(Difficulty.pick(level, 0.72, 1.0, 1.32))
+	faster = float(Difficulty.pick(level, 0.005, FASTER, 0.011))
+	wake_scale = float(Difficulty.pick(level, 1.35, 1.0, 0.65))
+	wear = float(Difficulty.pick(level, 0.018, WEAR, 0.048))
+	repair = float(Difficulty.pick(level, 0.018, REPAIR, 0.006))
+	knocks_from = float(Difficulty.pick(level, 125.0, KNOCKS_FROM, 60.0))
+	knock_warn = float(Difficulty.pick(level, 1.8, KNOCK_WARN, 0.9))
+	knock_hit = float(Difficulty.pick(level, 0.22, KNOCK, 0.36))
+	knock_span = Difficulty.pick(level, Vector2(16.0, 24.0), Vector2(13.0, 20.0), Vector2(9.0, 15.0))
 
 
 func reset() -> void:
@@ -98,7 +119,7 @@ func step(delta: float) -> void:
 		return
 	time += delta
 	for system: System in WAKES:
-		if not gauges[system].is_awake and time >= WAKES[system]:
+		if not gauges[system].is_awake and time >= WAKES[system] * wake_scale:
 			gauges[system].is_awake = true
 			gauges[system].value = 0.5
 			woke.emit(system)
@@ -129,14 +150,14 @@ func step(delta: float) -> void:
 	if times() > before:
 		streaked.emit(times())
 	points += POINTS * green * times() * delta
-	hull = clampf(hull + (REPAIR if red == 0 else -WEAR * red) * delta, 0.0, 1.0)
+	hull = clampf(hull + (repair if red == 0 else -wear * red) * delta, 0.0, 1.0)
 	if hull <= 0.0:
 		is_over = true
 		broken.emit()
 
 
 func pace() -> float:
-	return 1.0 + time * FASTER
+	return base_pace + time * faster
 
 
 func times() -> int:
@@ -198,11 +219,11 @@ func _knock(delta: float) -> void:
 		if one.knock >= 0.0:
 			one.knock -= delta
 			if one.knock < 0.0:
-				one.value += KNOCK * (1.0 if one.value > 0.5 else -1.0)
+				one.value += knock_hit * (1.0 if one.value > 0.5 else -1.0)
 				knocked.emit(i)
-	if time < KNOCKS_FROM:
+	if time < knocks_from:
 		return
 	_knock_in -= delta * pace()
 	if _knock_in <= 0.0:
-		_knock_in = randf_range(13.0, 20.0)
-		gauges[randi() % COUNT].knock = KNOCK_WARN
+		_knock_in = randf_range(knock_span.x, knock_span.y)
+		gauges[randi() % COUNT].knock = knock_warn

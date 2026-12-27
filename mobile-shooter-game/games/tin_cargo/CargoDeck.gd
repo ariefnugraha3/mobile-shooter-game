@@ -82,7 +82,7 @@ func step(delta: float, tilt: float, is_capsizing := false) -> void:
 		return
 	_is_busy = false
 	# from the bottom up, whatever stands on a crate follows it
-	crates.sort_custom(func(a: Crate, b: Crate) -> bool: return a.y < b.y)
+	crates.sort_custom(_cmp_crate_y)
 	for crate in crates:
 		match crate.motion:
 			Motion.RESTING:
@@ -265,3 +265,7 @@ func _is_blocked(crate: Crate) -> bool:
 		if gap > -0.2 and gap < 0.02:
 			return true
 	return false
+
+
+static func _cmp_crate_y(a: Crate, b: Crate) -> bool:
+	return a.y < b.y

@@ -176,6 +176,7 @@ func start_run() -> void:
 	vfx.reset()
 	_has_rocket = state == State.MENU
 	_set_state(State.PLAYING)
+	cockpit.apply_difficulty(difficulty)
 	_begin()
 
 

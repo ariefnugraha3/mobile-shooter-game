@@ -25,6 +25,8 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	material = MaterialFactory.shader(ScreenShader, {})
 	var picture: SubViewport = get_child(0)
+	picture.msaa_3d = Viewport.MSAA_DISABLED
+	picture.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	picture.handle_input_locally = false
 	picture.snap_2d_transforms_to_pixel = true
 	picture.snap_2d_vertices_to_pixel = true

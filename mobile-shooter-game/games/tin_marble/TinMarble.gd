@@ -165,6 +165,8 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	clock.apply_difficulty(difficulty)
+	marble.course.apply_difficulty(difficulty)
 	_begin()
 	phase = Phase.LAYING
 	_curtain = 0.25
@@ -254,10 +256,10 @@ func _on_fell() -> void:
 	_sound(&"pass", 0.8)
 	if state != State.PLAYING or phase != Phase.ROLLING:
 		return
-	clock.left = maxf(clock.left - MarbleClock.FALL_COST, 0.0)
+	clock.left = maxf(clock.left - clock.fall_cost, 0.0)
 	_hurt = 1.0
 	_shake(0.8)
-	noted.emit("TIME -%s" % MarbleClock.FALL_COST)
+	noted.emit("TIME -%s" % clock.fall_cost)
 
 
 func _on_gathered(number: int) -> void:
@@ -272,7 +274,7 @@ func _on_rang(gate: Course.Slab, count: int) -> void:
 	most = maxi(most, count)
 	points += GATE_POINTS + LITTLE_POINTS * count * (count + 1) / 2
 	var ahead := Course.gate_at(marble.course.next_gate(Course.gate_at(gate) + 0.1)) - Course.gate_at(gate)
-	var gain := MarbleClock.for_leg(ahead, leg) + MarbleClock.for_little(count, leg)
+	var gain := clock.leg_gain(ahead, leg) + clock.little_gain(count, leg)
 	clock.add(gain)
 	_gate_from = Course.gate_at(gate)
 	way.ring(gate)

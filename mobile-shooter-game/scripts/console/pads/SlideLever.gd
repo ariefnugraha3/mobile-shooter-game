@@ -38,8 +38,9 @@ class ArrowMark extends Control:
 	var dir := Vector2.LEFT
 	var color := Color.WHITE:
 		set(v):
-			color = v
-			queue_redraw()
+			if color != v:
+				color = v
+				queue_redraw()
 
 	func _init(way: Vector2) -> void:
 		dir = way
@@ -66,8 +67,8 @@ class Gauge extends Control:
 		var r := size.y * 0.5
 		# recessed rounded track
 		draw_rect(Rect2(r, 0, size.x - r * 2.0, size.y), Color("14161c"))
-		draw_circle(Vector2(r, r), r, Color("14161c"))
-		draw_circle(Vector2(size.x - r, r), r, Color("14161c"))
+		draw_circle(Vector2(r, r), r, Color("14161c"), true, -1.0, true)
+		draw_circle(Vector2(size.x - r, r), r, Color("14161c"), true, -1.0, true)
 		# center tick
 		var cx := size.x * 0.5
 		draw_rect(Rect2(cx - 1.5, 2.0, 3.0, size.y - 4.0), Color("464a56"))
@@ -76,8 +77,8 @@ class Gauge extends Control:
 		var pad := 16.0
 		var x := lerpf(pad, size.x - pad, (val + 1.0) * 0.5)
 		draw_rect(Rect2(x - 10.0, 3.0, 20.0, size.y - 6.0), accent)
-		draw_circle(Vector2(x - 10.0, r), (size.y - 6.0) * 0.5, accent)
-		draw_circle(Vector2(x + 10.0, r), (size.y - 6.0) * 0.5, accent)
+		draw_circle(Vector2(x - 10.0, r), (size.y - 6.0) * 0.5, accent, true, -1.0, true)
+		draw_circle(Vector2(x + 10.0, r), (size.y - 6.0) * 0.5, accent, true, -1.0, true)
 
 
 func _init() -> void:

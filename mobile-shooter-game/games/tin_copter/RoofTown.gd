@@ -40,6 +40,8 @@ var people: Array[Person] = []
 # where the barge of each leg lies, the first one is where the copter starts
 var barges: Array[Block] = []
 var rng := RandomNumberGenerator.new()
+var flood_scale := 1.0
+var current_scale := 1.0
 
 var _laid := 0
 
@@ -86,7 +88,7 @@ func reset(from: float) -> void:
 
 func step(delta: float, copter_s: float, leg: int) -> void:
 	lay(copter_s)
-	var flood := (FLOOD + FLOOD_MORE * leg) * delta
+	var flood := (FLOOD + FLOOD_MORE * leg) * flood_scale * delta
 	for i in range(blocks.size() - 1, -1, -1):
 		var block := blocks[i]
 		if block.s < copter_s - BEHIND:
@@ -105,7 +107,7 @@ func step(delta: float, copter_s: float, leg: int) -> void:
 					flooded.emit(person)
 			Mode.SWIMMING:
 				person.y = 0.0
-				person.s -= CURRENT * delta
+				person.s -= CURRENT * current_scale * delta
 				person.x += sin(person.since * 0.7 + person.look) * 0.25 * delta
 				_keep_clear(person)
 			Mode.SAFE:

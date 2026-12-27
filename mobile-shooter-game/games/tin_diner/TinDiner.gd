@@ -179,6 +179,10 @@ func go_back() -> bool:
 	return false
 
 
+func max_stars() -> int:
+	return int(diff(4, STARS, 2))
+
+
 # goes on at the place in the picture, or on the way to the next one
 func start_run() -> void:
 	if state == State.PLAYING:
@@ -186,6 +190,7 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	kitchen.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -204,7 +209,7 @@ func set_paused(value: bool) -> void:
 
 
 func _begin() -> void:
-	stars = STARS
+	stars = max_stars()
 	points = 0
 	streak = 0
 	served = 0
@@ -268,7 +273,7 @@ func _serve(guest: Kitchen.Guest, count: int) -> void:
 	_plate.serve(Vector3(SPOTS[guest.slot], 0, -3.75))
 	_sound(&"ding", 1.0 + mini(streak, 10) * 0.02)
 	noted.emit("%s+%d" % ["GOLD " if guest.is_vip else "", roundi(won / 5.0) * 5])
-	if streak % COMEBACK == 0 and stars < STARS:
+	if streak % int(diff(7, COMEBACK, 15)) == 0 and stars < max_stars():
 		stars += 1
 		announced.emit("STAR BACK")
 		_sound(&"upgrade")

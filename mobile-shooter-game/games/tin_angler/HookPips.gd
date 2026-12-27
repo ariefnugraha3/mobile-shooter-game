@@ -7,6 +7,13 @@ const HOOK := ["...##", "...##", "....#", "....#", "#...#", "##..#", "#...#", ".
 const CELL := 2
 const STEP := 14
 
+var total := TinAngler.MAX_HOOKS:
+	set(value):
+		if total != value and value > 0:
+			total = value
+			custom_minimum_size = Vector2(STEP * total - 4, HOOK.size() * CELL)
+			queue_redraw()
+
 var count := -1:
 	set(value):
 		if count != value:
@@ -16,11 +23,11 @@ var count := -1:
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(STEP * TinAngler.MAX_HOOKS - 4, HOOK.size() * CELL)
+	custom_minimum_size = Vector2(STEP * total - 4, HOOK.size() * CELL)
 
 
 func _draw() -> void:
-	for i in TinAngler.MAX_HOOKS:
+	for i in total:
 		for y in HOOK.size():
 			for x in 5:
 				if HOOK[y][x] == "#":

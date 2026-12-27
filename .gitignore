@@ -1,0 +1,14 @@
+# Android build outputs, Gradle cache, and signing secrets (NEVER commit!)
+build/
+android/
+mobile-shooter-game/build/
+mobile-shooter-game/android/
+mobile-shooter-game/.godot/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+*.p12
+*.tmp
+*.log

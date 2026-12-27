@@ -32,7 +32,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_score.text = "%06d" % _game.score()
 	_place.text = _game.street.place_name()
-	_bolts.show_lit(_game.bolts)
+	_bolts.show_lit(_game.bolts, _game.max_bolts())
 	var is_there := _game.phase != TinBoxer.Phase.DRIVING
 	_name.text = Foes.title(_game.bout.number) if is_there else "NEXT  " + Foes.title(_game.wins)
 	_health.visible = is_there

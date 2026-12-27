@@ -40,6 +40,16 @@ var is_open := true
 var came: Array[Guest] = []
 var stormed: Array[Guest] = []
 
+var wait_scale := 1.0
+var gap_scale := 1.0
+var second_from := SECOND_FROM
+var third_from := THIRD_FROM
+var size_step := 7
+var size_cap := 7
+var vip_from := VIP_FROM
+var vip_chance := VIP_CHANCE
+var vip_hurry := VIP_HURRY
+
 var _gaps: Array[float] = [0.0, 0.0, 0.0]
 var _last_look := -1
 
@@ -63,6 +73,27 @@ func reset(guests_seen := 0) -> void:
 	seen = guests_seen
 	is_open = true
 	_gaps = [INF, 0.6, INF]
+
+
+func apply_difficulty(level: Difficulty.Level) -> void:
+	wait_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.78))
+	gap_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.75))
+	second_from = int(Difficulty.pick(level, 7, SECOND_FROM, 2))
+	third_from = int(Difficulty.pick(level, 26, THIRD_FROM, 10))
+	size_step = int(Difficulty.pick(level, 10, 7, 5))
+	size_cap = int(Difficulty.pick(level, 6, 7, 7))
+	vip_from = int(Difficulty.pick(level, 18, VIP_FROM, 6))
+	vip_chance = float(Difficulty.pick(level, 0.08, VIP_CHANCE, 0.2))
+	vip_hurry = float(Difficulty.pick(level, 0.8, VIP_HURRY, 0.62))
+
+
+func _sizes_for(after: int) -> Vector2i:
+	var most := mini(2 + (after + 2) / size_step, size_cap)
+	return Vector2i(maxi(most - 2, 2), most)
+
+
+func _seats_for(after: int) -> int:
+	return 1 if after < second_from else (2 if after < third_from else 3)
 
 
 # shortest and longest order after this many guests
@@ -89,7 +120,7 @@ func step(delta: float) -> void:
 		return
 	var here := guests.filter(func(one: Guest) -> bool: return one != null and one.mood <= Mood.WAITING).size()
 	for i in SLOTS:
-		if guests[i] or here >= seats(seen):
+		if guests[i] or here >= _seats_for(seen):
 			continue
 		if _gaps[i] == INF:
 			_gaps[i] = 0.4
@@ -166,7 +197,7 @@ func _step_guest(guest: Guest, delta: float) -> void:
 		_:
 			if guest.clock >= LEAVE_TIME:
 				guests[guest.slot] = null
-				_gaps[guest.slot] = lerpf(GAP.y, GAP.x, exp(-seen / GAP_GUESTS)) * randf_range(0.7, 1.3)
+				_gaps[guest.slot] = lerpf(GAP.y, GAP.x, exp(-seen / GAP_GUESTS)) * gap_scale * randf_range(0.7, 1.3)
 
 
 func _change(guest: Guest, mood: Mood) -> void:
@@ -181,7 +212,7 @@ func _let_in(slot: int) -> void:
 	while guest.look == _last_look or guests.any(func(one: Guest) -> bool: return one != null and one.look == guest.look):
 		guest.look = (guest.look + 1) % LOOKS
 	_last_look = guest.look
-	var size := sizes(seen)
+	var size := _sizes_for(seen)
 	var count := randi_range(size.x, size.y)
 	# no two orders alike, and no part twice in a row, that is hard to count
 	while guest.order.is_empty() or guests.any(func(one: Guest) -> bool: return one != null and one.order == guest.order):
@@ -191,7 +222,7 @@ func _let_in(slot: int) -> void:
 			while i > 0 and part == guest.order[i - 1]:
 				part = randi() % Parts.Kind.size()
 			guest.order.append(part)
-	guest.is_vip = seen >= VIP_FROM and randf() < VIP_CHANCE
-	guest.wait = wait_for(count, seen) * (VIP_HURRY if guest.is_vip else 1.0)
+	guest.is_vip = seen >= vip_from and randf() < vip_chance
+	guest.wait = wait_for(count, seen) * wait_scale * (vip_hurry if guest.is_vip else 1.0)
 	guests[slot] = guest
 	came.append(guest)

@@ -118,7 +118,7 @@ func _show_way(act: TrapezeAct, from: float) -> void:
 	var until := 1.4
 	if is_ready:
 		var meeting := act.meeting()
-		is_good = meeting.y < 0.55
+		is_good = meeting.y < act.reach * 0.65
 		until = meeting.x if is_good else 1.4
 	for i in DOTS:
 		var after := 0.08 + i * 0.1
@@ -132,7 +132,7 @@ func _show_way(act: TrapezeAct, from: float) -> void:
 	_ring.visible = act.mode == TrapezeAct.Mode.FLY and off < 2.4 and act.at.x < bar.x + 1.0
 	_ring.position = Vector3(bar.x - from, bar.y, 0.7)
 	_ring.scale = Vector3.ONE * clampf(off * 0.8, 0.5, 1.5)
-	_ring.material_override = MaterialFactory.unshaded(GREEN if off < TrapezeAct.REACH + 0.25 else AMBER)
+	_ring.material_override = MaterialFactory.unshaded(GREEN if off < act.reach + 0.25 else AMBER)
 
 
 func _add(mesh: ArrayMesh, surface: Material) -> MeshInstance3D:

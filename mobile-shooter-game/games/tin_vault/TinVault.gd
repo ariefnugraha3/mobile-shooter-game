@@ -186,6 +186,9 @@ func start_run() -> void:
 	pad.reset()
 	audio.play(&"upgrade")
 	vfx.reset()
+	clock.apply_difficulty(difficulty)
+	lock.apply_difficulty(difficulty)
+	watch.apply_difficulty(difficulty)
 	_begin()
 	_set_state(State.PLAYING)
 
@@ -294,7 +297,7 @@ func _crack(delta: float, turned: float) -> void:
 		rounds += 1
 	_was_away = is_away
 	_lit_for = _lit_for + delta if watch.is_lit() and not is_hiding else 0.0
-	if _lit_for > GRACE and not watch.has_seen:
+	if _lit_for > float(diff(0.22, GRACE, 0.1)) and not watch.has_seen:
 		_get_seen()
 	var before := clock.left
 	if phase == Phase.CRACKING and clock.step(delta):
@@ -310,7 +313,7 @@ func _open_safe() -> void:
 	streak += 1
 	var won := roundi(SAFE_POINTS * lock.numbers.size() * worth() * (2.0 if _loot == VaultFactory.Loot.GOLD else 1.0) / 5.0) * 5
 	points += won
-	clock.wind(Clockwork.gain(lock.numbers.size(), safes))
+	clock.wind(Clockwork.gain(lock.numbers.size(), safes) * clock.gain_scale)
 	safes += 1
 	_sound(&"creak")
 	_sound(&"ship", 1.0 + mini(streak, 8) * 0.03)
@@ -335,7 +338,7 @@ func _get_seen() -> void:
 	_fright = FRIGHT_TIME
 	if state != State.PLAYING:
 		return
-	clock.left = maxf(clock.left - Clockwork.SEEN_COST, 0.1)
+	clock.left = maxf(clock.left - clock.seen_cost, 0.1)
 	_hurt = 1.0
 	_trauma = 1.0
 	_sound(&"mew")

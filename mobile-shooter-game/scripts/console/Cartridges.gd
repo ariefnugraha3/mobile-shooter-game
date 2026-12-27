@@ -102,13 +102,13 @@ const GAMES: Array[Dictionary] = [
 		"emblem": preload("res://games/tin_beat/Emblem.gd"),
 	},
 	{
-		"id": &"tin_kite", "title": "KITE BOXX", "controls": "ONE STRING", "color": Color("3a7f9a"), "is_special": true,
+		"id": &"tin_kite", "title": "KITE BOXX", "controls": "STEER + PULL", "color": Color("3a7f9a"), "is_special": true,
 		"scene": "res://games/tin_kite/TinKite.tscn",
 		"pad": preload("res://scripts/console/pads/KitePad.gd"),
 		"emblem": preload("res://games/tin_kite/Emblem.gd"),
 	},
 	{
-		"id": &"tin_trapeze", "title": "TRAPEZE BOXX", "controls": "A BAR TO HOLD", "color": Color("a8443f"), "is_special": true,
+		"id": &"tin_trapeze", "title": "TRAPEZE BOXX", "controls": "ONE JUMP BUTTON", "color": Color("a8443f"), "is_special": true,
 		"scene": "res://games/tin_trapeze/TinTrapeze.tscn",
 		"pad": preload("res://scripts/console/pads/TrapezePad.gd"),
 		"emblem": preload("res://games/tin_trapeze/Emblem.gd"),

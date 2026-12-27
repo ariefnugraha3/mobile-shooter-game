@@ -7,8 +7,12 @@ extends Node
 signal pad_changed
 signal cartridge_changed(id: StringName)
 signal language_changed
+signal quality_changed(preset: GraphicsQuality.Preset)
 
 const FADE_TIME := 0.20
+# explicit CanvasLayer ordering inside picture: Cartridge/Splash (0) < Modals (20) < Confirm (25)
+const MODAL_LAYER := 20
+const CONFIRM_LAYER := 25
 
 var save: SaveData
 var cartridge: Cartridge
@@ -17,10 +21,18 @@ var is_swapping := false
 var shop := Shop.new()
 var breaks := AdBreaks.new()
 
+var _modal_layer: CanvasLayer
+var _confirm_layer: CanvasLayer
 var _offer: Offer
 var _guide: GameGuide
-# an ad, the offer or the manual lies over the game
-var _is_held := false
+var _picker: DifficultyPicker
+var _exit_dialog: ExitDialog
+var _pending_start: Callable
+# reference-counted hold reasons so overlapping modals/ads never release hold prematurely
+var _hold_reasons: Dictionary = {}
+var _is_held: bool:
+	get:
+		return not _hold_reasons.is_empty()
 
 @onready var audio: AudioSynth = %AudioSynth
 @onready var screen: PsxScreen = %SubViewportContainer
@@ -30,6 +42,8 @@ var _is_held := false
 
 
 func _ready() -> void:
+	ProjectSettings.set_setting("application/config/quit_on_go_back", false)
+	get_tree().set_quit_on_go_back(false)
 	if save == null:
 		save = SaveData.new()
 	Loc.set_language(save.language)
@@ -39,13 +53,33 @@ func _ready() -> void:
 	add_child(shop)
 	shop.open(save, picture)
 	save.recorded.connect(breaks.run_ended)
+
+	_modal_layer = CanvasLayer.new()
+	_modal_layer.layer = MODAL_LAYER
+	picture.add_child(_modal_layer)
+
+	_confirm_layer = CanvasLayer.new()
+	_confirm_layer.layer = CONFIRM_LAYER
+	picture.add_child(_confirm_layer)
+
 	_offer = Offer.new(shop)
-	_offer.closed.connect(_hold.bind(false))
+	_offer.closed.connect(_pop_hold.bind(&"offer"))
 	_guide = GameGuide.new(self)
-	_guide.closed.connect(_hold.bind(false))
+	_guide.closed.connect(_pop_hold.bind(&"guide"))
+	_picker = DifficultyPicker.new(self)
+	_picker.picked.connect(_on_difficulty_picked)
+	_picker.cancelled.connect(_on_difficulty_cancelled)
+	_exit_dialog = ExitDialog.new(self)
+	_exit_dialog.confirmed.connect(_on_exit_confirmed)
+	_exit_dialog.cancelled.connect(_pop_hold.bind(&"exit"))
+
+	_modal_layer.add_child(_guide)
+	_modal_layer.add_child(_picker)
+	_modal_layer.add_child(_offer)
+	_confirm_layer.add_child(_exit_dialog)
+
+	apply_quality(save.quality, false)
 	_plug_in(Cartridges.HOME)
-	picture.add_child(_guide)
-	picture.add_child(_offer)
 
 
 func _exit_tree() -> void:
@@ -60,21 +94,35 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED:
 			_suspend()
-		NOTIFICATION_APPLICATION_FOCUS_OUT:
-			if OS.has_feature("mobile"):
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			if GraphicsQuality.is_mobile_platform():
 				_suspend()
-		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			audio.set_suspended(false)
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_save_before_exit()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			go_back()
 
 
+func is_held() -> bool:
+	return _is_held
+
+
 func press_start() -> void:
+	if _exit_dialog.visible:
+		return
 	if _guide.visible:
 		_guide.close()
 		return
+	if _picker.visible:
+		_picker.confirm()
+		return
 	if not is_swapping and not _is_held:
-		begin(cartridge.press_start)
+		if cartridge.id != Cartridges.HOME and cartridge.is_on_menu():
+			begin_with_difficulty(cartridge.press_start)
+		else:
+			begin(cartridge.press_start)
 
 
 # every start and restart comes through here. a special game that was not paid for shows the offer
@@ -89,35 +137,73 @@ func begin(action: Callable) -> void:
 	action.call()
 
 
+# opens the Easy / Medium / Hard selector before starting a cartridge run
+func begin_with_difficulty(action: Callable) -> void:
+	if is_swapping or _is_held:
+		return
+	if not may_play(cartridge.id):
+		show_offer()
+		return
+	audio.play(&"move")
+	_pending_start = action
+	_push_hold(&"picker")
+	_picker.open(cartridge.id, save.difficulty_of(cartridge.id))
+
+
 func may_play(id: StringName) -> bool:
 	return shop.is_owned or not Cartridges.find(id).has("is_special")
 
 
 func show_offer() -> void:
 	if not is_swapping and not _is_held and not shop.is_owned:
-		_hold(true)
+		_push_hold(&"offer")
 		_offer.open()
 
 
 func show_guide(game_id := cartridge.id) -> void:
 	if not is_swapping and not _is_held and GameGuides.has(game_id):
 		audio.play(&"move")
-		_hold(true)
+		_push_hold(&"guide")
 		_guide.open(game_id)
 
 
-# one step back: out of the action, then to the shelf, then out of the app
+func confirm_exit() -> void:
+	if is_swapping or _exit_dialog.visible:
+		return
+	audio.play(&"move")
+	_push_hold(&"exit")
+	_exit_dialog.open(Loc.current)
+
+
+# one step back: ignore during swap -> close topmost modal -> cartridge back -> exit confirm / eject
 func go_back() -> void:
+	if is_swapping:
+		return
+	if _exit_dialog.visible:
+		_exit_dialog.close()
+		return
 	if _offer.visible:
 		_offer.close()
 		return
 	if _guide.visible:
 		_guide.close()
 		return
-	if is_swapping or _is_held or cartridge.go_back():
+	if _picker.visible:
+		_picker.close()
+		return
+	if _is_held:
+		return
+	if cartridge.go_back():
 		return
 	if cartridge.id == Cartridges.HOME:
-		get_tree().quit()
+		var home := cartridge as Home
+		if home != null and home.is_launching():
+			return
+		if OS.has_feature("web"):
+			if home != null and not home.is_booting and not home.is_settings_open:
+				home.open_settings()
+			return
+		confirm_exit()
 	else:
 		eject()
 
@@ -178,6 +264,29 @@ func next_language() -> void:
 	set_language(Loc.next_language())
 
 
+func set_quality(preset: GraphicsQuality.Preset) -> void:
+	apply_quality(preset, true)
+
+
+func next_quality() -> void:
+	set_quality(GraphicsQuality.next_preset(save.quality))
+
+
+func apply_quality(preset: GraphicsQuality.Preset, persist := true) -> void:
+	var clean := GraphicsQuality.clamp_preset(int(preset))
+	GraphicsQuality.current = clean
+	if save != null and (save.quality != clean or persist):
+		save.quality = clean
+		if persist:
+			save.write()
+	if picture != null:
+		# MSAA 3D is permanently locked off on mobile to prevent the GLES3 FBO memory leak
+		picture.msaa_3d = GraphicsQuality.effective_msaa_3d(0)
+		picture.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		picture.scaling_3d_scale = GraphicsQuality.effective_resolution_scale(clean)
+	quality_changed.emit(clean)
+
+
 # red frame around the playfield
 func set_hurt(amount: float) -> void:
 	(screen.material as ShaderMaterial).set_shader_parameter(&"hurt", amount)
@@ -209,6 +318,7 @@ func _plug_in(id: StringName) -> void:
 	cartridge = (load(info.scene) as PackedScene).instantiate()
 	cartridge.console = self
 	cartridge.id = id
+	cartridge.difficulty = save.difficulty_of(id)
 	picture.add_child(cartridge)
 	picture.move_child(cartridge, 0)
 	cartridge_changed.emit(id)
@@ -263,23 +373,68 @@ func _fade(from: float, to: float) -> void:
 func _take_break() -> void:
 	if not breaks.take(Time.get_ticks_msec() / 1000.0, shop.ads.is_ready() and not shop.is_owned):
 		return
-	_hold(true)
+	_push_hold(&"ad")
 	audio.stop_loops()
 	await shop.ads.show_ad()
 	audio.set_suspended(false)
-	_hold(false)
+	_pop_hold(&"ad")
+
+
+func _on_difficulty_picked(level: Difficulty.Level) -> void:
+	save.set_difficulty(cartridge.id, level)
+	cartridge.difficulty = level
+	var action := _pending_start
+	_pending_start = Callable()
+	_pop_hold(&"picker")
+	if action.is_valid():
+		await _take_break()
+		action.call()
+
+
+func _on_difficulty_cancelled() -> void:
+	_pending_start = Callable()
+	_pop_hold(&"picker")
+
+
+func _on_exit_confirmed() -> void:
+	_pop_hold(&"exit")
+	_save_before_exit()
+	get_tree().quit()
+
+
+func _push_hold(reason: StringName) -> void:
+	_hold_reasons[reason] = true
+	_sync_hold()
+
+
+func _pop_hold(reason: StringName) -> void:
+	_hold_reasons.erase(reason)
+	_sync_hold()
 
 
 # buttons under an overlay would still hear touches
-func _hold(is_held: bool) -> void:
-	_is_held = is_held
-	pad.reset()
-	var mode := Node.PROCESS_MODE_DISABLED if is_held else Node.PROCESS_MODE_INHERIT
-	pad.process_mode = mode
-	cartridge.process_mode = mode
+func _sync_hold() -> void:
+	var held := _is_held
+	if held and pad != null:
+		pad.reset()
+	var mode := Node.PROCESS_MODE_DISABLED if held else Node.PROCESS_MODE_INHERIT
+	if pad != null:
+		pad.process_mode = mode
+	if cartridge != null:
+		cartridge.process_mode = mode
 
 
 func _suspend() -> void:
-	cartridge.suspend()
-	pad.reset()
+	if cartridge != null:
+		cartridge.suspend()
+	if pad != null:
+		pad.reset()
 	audio.set_suspended(true)
+	if save != null:
+		save.write()
+
+
+func _save_before_exit() -> void:
+	audio.stop_loops()
+	if save != null:
+		save.write()

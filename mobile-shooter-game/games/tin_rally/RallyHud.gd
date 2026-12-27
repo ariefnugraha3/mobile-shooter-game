@@ -24,6 +24,10 @@ var _best: Label
 var _over_title: Label
 var _over_stats: Label
 var _hurt := 0.0
+var _last_score := -1
+var _last_time := -1
+var _last_kmh := -1
+var _last_hurt := -1.0
 
 @onready var _game: TinRally = owner
 
@@ -42,23 +46,34 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.road.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.road.place_name())
 	_gate_bar.set_ratio(_game.gate_progress())
-	_time.text = "%d" % ceili(_game.time_left)
+	var secs := ceili(_game.time_left)
+	if secs != _last_time:
+		_last_time = secs
+		_time.text = "%d" % secs
 	var is_late := _game.time_left < TinRally.TICK_FROM
-	_time.add_theme_color_override("font_color", UiStyle.RED if is_late else UiStyle.AMBER)
-	_speed.text = "%d" % int(_game.speed * TinRally.KMH)
+	set_label_color(_time, UiStyle.RED if is_late else UiStyle.AMBER)
+	var kmh := int(_game.speed * TinRally.KMH)
+	if kmh != _last_kmh:
+		_last_kmh = kmh
+		_speed.text = "%d" % kmh
 	_speed_bar.set_ratio(_game.speed / TinRally.TOP_SPEED)
 	var is_low_hp := _game.hp <= 1
 	var pip_color := UiStyle.RED if is_low_hp else UiStyle.AMBER
 	if _hp_pips._inks["#"] != pip_color:
 		_hp_pips._inks["#"] = pip_color
 		_hp_pips.queue_redraw()
-	_hp_pips.show_lit(_game.hp)
-	_hp_label.add_theme_color_override("font_color", UiStyle.RED if is_low_hp else UiStyle.INK_DIM)
+	_hp_pips.show_lit(_game.hp, _game.max_hp())
+	set_label_color(_hp_label, UiStyle.RED if is_low_hp else UiStyle.INK_DIM)
 	_hurt = maxf(_hurt - delta * 2.8, 0.0)
-	_console.set_hurt(_hurt)
+	if not is_equal_approx(_hurt, _last_hurt):
+		_last_hurt = _hurt
+		_console.set_hurt(_hurt)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 
@@ -117,7 +132,7 @@ func _build_overlay() -> void:
 	hull.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hull.offset_left = 8.0
 	hull.offset_top = -32.0
-	hull.offset_right = 96.0
+	hull.offset_right = 112.0
 	hull.offset_bottom = -8.0
 	hull.add_theme_constant_override("separation", 3)
 	_hp_pips = PipRow.new(CAR_PIP, TinRally.MAX_HP, {"#": UiStyle.AMBER, "o": UiStyle.INK}, {"#": UiStyle.RECESS, "o": UiStyle.BEZEL})

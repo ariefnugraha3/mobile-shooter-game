@@ -132,7 +132,10 @@ func _input(event: InputEvent) -> void:
 func _touch(index: int, at: Vector2, pressed: bool) -> void:
 	if not pressed:
 		lift(index)
-	elif get_global_rect().has_point(at) and not pills.any(func(pill: PillButton) -> bool: return pill.covers(at)):
+	elif get_global_rect().has_point(at):
+		for pill: PillButton in pills:
+			if pill.covers(at):
+				return
 		press(index, at - global_position)
 
 

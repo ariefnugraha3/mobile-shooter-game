@@ -20,6 +20,7 @@ var _time := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
 
 @onready var _game: TinCopter = owner
 @onready var _camera: Camera3D = %Camera3D
@@ -36,8 +37,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_curtain.visible = _game.phase == TinCopter.Phase.LAYING
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.water.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.water.place_name())
 	var lift := _game.lift
 	var barge := lift.town.next_barge(lift.s)
 	_progress.set_ratio(1.0 - _game.barge_away() / RoofTown.LEG_MOST)
@@ -46,15 +50,11 @@ func _process(delta: float) -> void:
 	_point_at(barge)
 	_fuel.set_ratio(lift.fuel_ratio())
 	var is_low := lift.fuel < TinCopter.LOW
-	var tone := UiStyle.RED if is_low else UiStyle.AMBER
-	if _fuel.fill != tone:
-		_fuel.fill = tone
-		_fuel.queue_redraw()
+	_fuel.fill = UiStyle.RED if is_low else UiStyle.AMBER
 	_can.show_lit(0 if is_low and fmod(_time, 0.5) < 0.2 else 1)
 	var text := _game.advice()
 	_hint.visible = text != "" and _banner.modulate.a < 0.1
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0 and _banner.modulate.a < 0.1
 
@@ -74,7 +74,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _point_at(barge: RoofTown.Block) -> void:
 	var at := _camera.unproject_position(Vector3(barge.x, barge.top, _game.lift.s - barge.s))
 	_sign.visible = at.y < STRIP_HEIGHT + 20.0
-	_sign.position = Vector2(roundf(clampf(at.x - 12.0, 44.0, _overlay.size.x - 30.0)), 4.0)
+	var next_pos := Vector2(roundf(clampf(at.x - 12.0, 44.0, _overlay.size.x - 30.0)), 4.0)
+	if _sign.position != next_pos:
+		_sign.position = next_pos
 	_sign.paint(UiStyle.INK if _game.lift.riders.is_empty() else UiStyle.AMBER)
 
 

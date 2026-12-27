@@ -32,22 +32,24 @@ func begin_wave(wave: int) -> void:
 
 
 func spawn_interval() -> float:
-	return SPAWN_INTERVAL_FLOOR + (SPAWN_INTERVAL_START - SPAWN_INTERVAL_FLOOR) * exp(-_game.elapsed / SPAWN_INTERVAL_DECAY)
+	var base := SPAWN_INTERVAL_FLOOR + (SPAWN_INTERVAL_START - SPAWN_INTERVAL_FLOOR) * exp(-_game.elapsed / SPAWN_INTERVAL_DECAY)
+	return base * float(_game.diff(1.25, 1.0, 0.8))
 
 
 func enemy_bullet_speed() -> float:
-	return minf(BULLET_SPEED_MIN + _game.elapsed * 0.009, BULLET_SPEED_MAX)
+	return minf(BULLET_SPEED_MIN + _game.elapsed * 0.009, BULLET_SPEED_MAX) * float(_game.diff(0.85, 1.0, 1.15))
 
 
 # the fraction is a chance of one extra point, so waves harden gradually
 func hp_for(kind: MeshFactory.Kind, threat: float) -> int:
 	var growth := 1.0 + HP_GROWTH * pow(maxf(threat - 2.0, 0.0), HP_GROWTH_POWER)
-	var hp: float = EnemyAI.SPECS[kind].hp * growth
-	return int(hp) + int(randf() < fmod(hp, 1.0))
+	var hp: float = EnemyAI.SPECS[kind].hp * growth * float(_game.diff(0.85, 1.0, 1.2))
+	return maxi(int(hp) + int(randf() < fmod(hp, 1.0)), 1)
 
 
 func reload_scale() -> float:
-	return maxf(1.0 / (1.0 + (_game.threat() - 1.0) * RELOAD_GROWTH), RELOAD_FLOOR)
+	var base := maxf(1.0 / (1.0 + (_game.threat() - 1.0) * RELOAD_GROWTH), RELOAD_FLOOR)
+	return maxf(base * float(_game.diff(1.25, 1.0, 0.82)), RELOAD_FLOOR * 0.8)
 
 
 # later waves add shots to every volley
@@ -56,7 +58,7 @@ func burst_extra() -> int:
 
 
 func lead_factor() -> float:
-	return minf(0.2 + _game.threat() * 0.1, 1.0)
+	return minf((0.2 + _game.threat() * 0.1) * float(_game.diff(0.55, 1.0, 1.25)), 1.0)
 
 
 func squad_extra() -> int:

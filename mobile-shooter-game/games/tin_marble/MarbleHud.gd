@@ -16,6 +16,9 @@ var _popup_left := 0.0
 var _best: Label
 var _over_title: Label
 var _over_stats: Label
+var _last_score := -1
+var _last_time := -1
+var _last_row := -1
 
 @onready var _game: TinMarble = owner
 
@@ -31,18 +34,25 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_curtain.visible = _game.is_curtain_down()
-	_score.text = "%06d" % _game.score()
-	_place.text = _game.way.place_name()
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.way.place_name())
 	_progress.set_ratio(_game.gate_progress())
-	_time.text = "%d" % ceili(_game.clock.left)
-	_time.add_theme_color_override("font_color", UiStyle.RED if _game.clock.left < TinMarble.LOW else UiStyle.AMBER)
+	var secs := ceili(_game.clock.left)
+	if secs != _last_time:
+		_last_time = secs
+		_time.text = "%d" % secs
+	set_label_color(_time, UiStyle.RED if _game.clock.left < TinMarble.LOW else UiStyle.AMBER)
 	var count := _game.marble.tail.size()
 	_row.visible = count > 0
-	_row.text = "ROW %d" % count
+	if count != _last_row:
+		_last_row = count
+		_row.text = "ROW %d" % count
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
-	if _hint.text != text:
-		_hint.text = text
+	set_label(_hint, text)
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
 

@@ -32,7 +32,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_score.text = "%06d" % _game.score()
 	_place.text = _game.street.place_name()
-	_fuses.show_lit(_game.exchange.fuses)
+	_fuses.show_lit(_game.exchange.fuses, _game.exchange.max_fuses)
 	_progress.set_ratio(float(_game.exchange.here) / TinCentral.CALLS_PER_PLACE)
 	_streak.visible = _game.exchange.streak > 0
 	_streak.text = "%d  X%d" % [_game.exchange.streak, _game.exchange.times()]
