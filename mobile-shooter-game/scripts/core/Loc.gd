@@ -106,6 +106,15 @@ const STRINGS := {
 	&"guide_next": {&"en": "NEXT >", &"id": "LANJUT >"},
 	&"guide_done": {&"en": "DONE", &"id": "SELESAI"},
 
+	# express boxx live throttle & brake status
+	&"exp_gas_up": {&"en": "GAS +", &"id": "GAS +"},
+	&"exp_gas_down": {&"en": "GAS -", &"id": "GAS -"},
+	&"exp_gas_ok": {&"en": "GAS OK", &"id": "GAS OK"},
+	&"exp_brake_more": {&"en": "BRAKE +", &"id": "REM +"},
+	&"exp_brake_ok": {&"en": "ON MARK", &"id": "PAS!"},
+	&"exp_brake_less": {&"en": "EASE OFF", &"id": "REM -"},
+	&"exp_brake_hard": {&"en": "TOO HARD!", &"id": "REM KERAS!"},
+
 	# shelf control captions
 	&"ctrl_tin_platoon": {&"en": "TWO STICKS", &"id": "DUA STICK"},
 	&"ctrl_tin_rally": {&"en": "WHEEL + PEDALS", &"id": "SETIR + PEDAL"},

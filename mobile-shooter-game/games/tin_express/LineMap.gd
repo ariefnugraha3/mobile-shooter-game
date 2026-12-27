@@ -51,11 +51,19 @@ func _draw() -> void:
 				draw_rect(Rect2(2, y - 1, WIDE - 4, 3), UiStyle.INK)
 				_glyph(COW, Vector2(WIDE + 2, y - 4), UiStyle.INK)
 	if _game.speed > 0.6:
-		var rest := maxi(_y(_game.shown_stop()), 1)
-		var is_braking := _game.brake > 0.08
+		var rest_s := _game.shown_stop()
+		var rest := maxi(_y(rest_s), 1)
+		var off := rest_s - _game.next_stop()
+		var mark_col := UiStyle.INK
+		if _game.brake > _game.soft_lever() * 1.05 or off > TinExpress.GOOD_AT:
+			mark_col = UiStyle.RED
+		elif absf(off) <= TinExpress.GOOD_AT:
+			mark_col = Color("6cf06a")
+		elif _game.brake > 0.08:
+			mark_col = UiStyle.AMBER
 		draw_rect(Rect2(0, rest - 1, WIDE, 3), UiStyle.BEZEL)
-		draw_rect(Rect2(0, rest, WIDE, 1), UiStyle.AMBER if is_braking else UiStyle.INK)
-		draw_rect(Rect2(-4, rest - 1, 3, 3), UiStyle.AMBER if is_braking else UiStyle.INK)
+		draw_rect(Rect2(0, rest, WIDE, 1), mark_col)
+		draw_rect(Rect2(-4, rest - 1, 3, 3), mark_col)
 	_glyph(ENGINE, Vector2(2, HIGH - 9), UiStyle.AMBER)
 
 

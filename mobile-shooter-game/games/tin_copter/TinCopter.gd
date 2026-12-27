@@ -276,7 +276,7 @@ func _fall() -> void:
 
 
 func _move_world(delta: float) -> void:
-	_view = _view.lerp(Vector2(lift.x, lift.y), 1.0 - exp(-delta * 5.0))
+	_view = _view.lerp(Vector2(lift.x, lift.y), 1.0 - exp(-delta * 8.0))
 	water.step(delta, lift.s, _view.x * FOLLOW_X, lift.wind)
 	water.show_town(lift.town)
 	_copter.show_flight(lift, delta, lift.is_wanted())

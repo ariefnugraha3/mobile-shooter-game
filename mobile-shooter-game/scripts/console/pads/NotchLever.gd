@@ -11,8 +11,8 @@ const BAR_WIDTH := 18.0
 const BAR_GAP := 8.0
 const BTN_GAP := 8.0
 const SPRING_SPEED := 7.0
-const EASE := 22.0
-const REPEAT_DELAY := 0.28
+const EASE := 28.0
+const REPEAT_DELAY := 0.14
 
 var touch_index := -1
 var gear := 1.0
@@ -20,6 +20,13 @@ var gear := 1.0
 var notches := 0
 var hold_start := 0.05
 var hold_speed := 0.90
+# optional safe threshold (0..1) drawn as a white tick on spring meters (green below, red above)
+var safe_limit := 0.0:
+	set(v):
+		if not is_equal_approx(safe_limit, v):
+			safe_limit = clampf(v, 0.0, 1.0)
+			if _meter:
+				_meter.queue_redraw()
 var notch: int:
 	get:
 		return roundi(value * notches) if notches > 0 else 0
@@ -81,9 +88,20 @@ class Meter extends Control:
 		if fill_h > 1.0:
 			var tone := Color("f2b632")
 			if owner_lever.notches == 0:
-				tone = Color("f2b632").lerp(Color("ff5238"), smoothstep(0.45, 0.95, ratio))
+				if owner_lever.safe_limit > 0.0:
+					if ratio > owner_lever.safe_limit * 1.05:
+						tone = Color("ff4d36")
+					elif ratio > owner_lever.safe_limit * 0.85:
+						tone = Color("f2b632")
+					else:
+						tone = Color("5cd666")
+				else:
+					tone = Color("f2b632").lerp(Color("ff5238"), smoothstep(0.45, 0.95, ratio))
 			var y := 4.0 + inner_h - fill_h if owner_lever.notches > 0 else 4.0
 			draw_rect(Rect2(3.0, y, size.x - 6.0, fill_h), tone)
+		if owner_lever.notches == 0 and owner_lever.safe_limit > 0.0:
+			var sy := 4.0 + inner_h * owner_lever.safe_limit
+			draw_rect(Rect2(1.0, sy - 1.5, size.x - 2.0, 3.0), Color("efe6ce"))
 		if owner_lever.notches > 0:
 			for i in range(1, owner_lever.notches):
 				var ty := 4.0 + inner_h * (1.0 - float(i) / owner_lever.notches)
@@ -195,4 +213,4 @@ func release() -> void:
 
 
 func _repeat_rate() -> float:
-	return 0.10 if notches >= 8 else 0.17
+	return 0.085 if notches >= 8 else 0.13

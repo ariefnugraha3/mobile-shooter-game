@@ -2,6 +2,7 @@ class_name ExpressHud
 extends GameHud
 
 const POPUP_TIME := 1.3
+const GOOD_GREEN := Color("6cf06a")
 
 var _score: Label
 var _place: Label
@@ -12,6 +13,10 @@ var _distance: Label
 var _hats: HatRow
 var _calm: MeterBar
 var _speed: Label
+var _limit: Label
+var _gas_tag: Label
+var _brake_tag: Label
+var _brake_bar: BrakeGauge
 var _hint: Label
 var _popup: Label
 var _popup_left := 0.0
@@ -21,6 +26,35 @@ var _over_title: Label
 var _over_stats: Label
 
 @onready var _game: TinExpress = owner
+
+
+# compact brake pressure bar with a clear safe-limit tick (green = safe, red = hats fly off)
+class BrakeGauge extends Control:
+	var ratio := 0.0
+	var safe := 0.55
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(78, 9)
+
+	func update_values(r: float, s: float) -> void:
+		var nr := clampf(r, 0.0, 1.0)
+		var ns := clampf(s, 0.0, 1.0)
+		if not is_equal_approx(nr, ratio) or not is_equal_approx(ns, safe):
+			ratio = nr
+			safe = ns
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), UiStyle.BEZEL)
+		draw_rect(Rect2(1, 1, size.x - 2, size.y - 2), UiStyle.RECESS)
+		var inner_w := size.x - 2.0
+		var fill_w := inner_w * ratio
+		if fill_w > 0.5:
+			var col := UiStyle.RED if ratio > safe * 1.05 else (UiStyle.AMBER if ratio > safe * 0.85 else GOOD_GREEN)
+			draw_rect(Rect2(1, 1, fill_w, size.y - 2), col)
+		var sx := 1.0 + inner_w * safe
+		draw_rect(Rect2(sx - 1.0, 0.0, 2.0, size.y), UiStyle.INK)
 
 
 func _ready() -> void:
@@ -45,6 +79,7 @@ func _process(delta: float) -> void:
 	_calm.set_ratio(_game.unease)
 	_calm.visible = _game.unease > 0.02
 	_speed.text = "%d" % roundi(_game.speed * 5.0)
+	_show_controls_status()
 	_show_hint()
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0
@@ -60,6 +95,62 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_console.press_start()
 	elif key == KEY_ENTER or key == KEY_SPACE:
 		_console.press_start()
+
+
+# live throttle & brake status right above their controls on the deck
+func _show_controls_status() -> void:
+	var is_running := _game.phase == TinExpress.Phase.RUNNING
+	var limit_now := _game.limit_ahead()
+	var gas := _game.throttle_advice()
+	var brk := _game.brake_advice()
+
+	var spd_col := UiStyle.INK
+	if is_running:
+		if _game.is_too_fast_ahead() or gas < 0:
+			spd_col = UiStyle.RED
+		elif _game.speed > limit_now * 0.85:
+			spd_col = UiStyle.AMBER
+		elif _game.speed > 1.0:
+			spd_col = GOOD_GREEN
+	_speed.add_theme_color_override("font_color", spd_col)
+
+	var show_limit := is_running and limit_now < TinExpress.TOP[-1] - 0.5
+	_limit.visible = show_limit
+	if show_limit:
+		_limit.text = "MAX %d" % roundi(limit_now * 5.0)
+		_limit.add_theme_color_override("font_color", UiStyle.RED if _game.speed > limit_now else UiStyle.AMBER)
+
+	_gas_tag.visible = is_running
+	if is_running:
+		if gas > 0:
+			_gas_tag.text = Loc.t(&"exp_gas_up")
+			_gas_tag.add_theme_color_override("font_color", UiStyle.AMBER)
+		elif gas < 0:
+			_gas_tag.text = Loc.t(&"exp_gas_down")
+			_gas_tag.add_theme_color_override("font_color", UiStyle.RED)
+		else:
+			_gas_tag.text = Loc.t(&"exp_gas_ok")
+			_gas_tag.add_theme_color_override("font_color", GOOD_GREEN)
+
+	var show_brake := is_running and (_game.brake > 0.02 or brk != 99)
+	_brake_bar.visible = show_brake
+	_brake_tag.visible = show_brake and brk != 99
+	if show_brake:
+		_brake_bar.update_values(_game.brake, _game.soft_lever())
+	if _brake_tag.visible:
+		match brk:
+			-2:
+				_brake_tag.text = Loc.t(&"exp_brake_hard")
+				_brake_tag.add_theme_color_override("font_color", UiStyle.RED)
+			-1:
+				_brake_tag.text = Loc.t(&"exp_brake_less")
+				_brake_tag.add_theme_color_override("font_color", UiStyle.AMBER)
+			0:
+				_brake_tag.text = Loc.t(&"exp_brake_ok")
+				_brake_tag.add_theme_color_override("font_color", GOOD_GREEN)
+			_:
+				_brake_tag.text = Loc.t(&"exp_brake_more")
+				_brake_tag.add_theme_color_override("font_color", UiStyle.RED)
 
 
 # what to do right now, until it should be known. an animal is always pointed out
@@ -82,7 +173,7 @@ func _show_hint() -> void:
 		elif _game.brake > 0.08 and _game.to_stop() < 90.0:
 			text = "BAR INTO THE BOX"
 		elif _game.speed < 1.0 and _game.notch == 0:
-			text = "PUSH THE THROTTLE UP" if _game.to_stop() > 20.0 else "A BIT FURTHER"
+			text = "TAP UP FOR GAS" if _game.to_stop() > 20.0 else "A BIT FURTHER"
 		elif _game.to_stop() < 90.0:
 			text = "BRAKE WHEN THE BAR\nREACHES THE BOX"
 	_hint.visible = text != ""
@@ -138,15 +229,45 @@ func _build_overlay() -> void:
 	var gauge := _column(_readings)
 	gauge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	gauge.offset_left = 8.0
-	gauge.offset_top = -42.0
-	gauge.offset_right = 82.0
+	gauge.offset_top = -62.0
+	gauge.offset_right = 132.0
 	gauge.offset_bottom = -6.0
+	gauge.alignment = BoxContainer.ALIGNMENT_END
+	gauge.add_theme_constant_override("separation", 2)
+	var spd_row := HBoxContainer.new()
+	spd_row.add_theme_constant_override("separation", 5)
+	spd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gauge.add_child(spd_row)
 	_speed = UiStyle.label("", 3)
-	gauge.add_child(_speed)
+	_speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	spd_row.add_child(_speed)
+	var spd_meta := _column(spd_row)
+	spd_meta.alignment = BoxContainer.ALIGNMENT_END
+	spd_meta.add_theme_constant_override("separation", 1)
+	_limit = UiStyle.label("", 1, UiStyle.AMBER)
+	_limit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	spd_meta.add_child(_limit)
 	var unit := UiStyle.label("KM/H", 1, UiStyle.INK_DIM)
-	gauge.add_child(unit)
-	for label: Label in [_speed, unit]:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	unit.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	spd_meta.add_child(unit)
+	_gas_tag = UiStyle.label("", 2, GOOD_GREEN)
+	_gas_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	gauge.add_child(_gas_tag)
+
+	var brk_col := _column(_readings)
+	brk_col.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	brk_col.offset_left = -132.0
+	brk_col.offset_top = -42.0
+	brk_col.offset_right = -8.0
+	brk_col.offset_bottom = -6.0
+	brk_col.alignment = BoxContainer.ALIGNMENT_END
+	brk_col.add_theme_constant_override("separation", 4)
+	_brake_bar = BrakeGauge.new()
+	_brake_bar.size_flags_horizontal = Control.SIZE_SHRINK_END
+	brk_col.add_child(_brake_bar)
+	_brake_tag = UiStyle.label("", 2, UiStyle.RED)
+	_brake_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	brk_col.add_child(_brake_tag)
 
 	_hint = UiStyle.label("", 2)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)

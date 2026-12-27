@@ -13,8 +13,8 @@ const NOTCHES := 9
 const HOVER := 3
 const SEATS := 5
 # units a second for every notch above or below hovering
-const CLIMB := 0.85
-const FOLLOW := 3.2
+const CLIMB := 1.25
+const FOLLOW := 14.0
 const SPEED := 6.5
 # lost at full load
 const HEAVY := 0.25

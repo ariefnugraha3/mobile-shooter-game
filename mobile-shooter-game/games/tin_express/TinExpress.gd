@@ -223,12 +223,56 @@ func limit(at: float) -> float:
 	return sqrt(SOFT_SIDE / maxf(absf(line.curve(at)), 0.0001))
 
 
+# lowest safe curve speed limit over the next 40 m (capped at top train speed)
+func limit_ahead() -> float:
+	var low: float = TOP[-1]
+	for i in 8:
+		low = minf(low, limit(s + 4.0 + i * 5.0))
+	return low
+
+
 # a bend close by that the riders won't put up with at this speed
 func is_too_fast_ahead() -> bool:
 	for i in 8:
 		if speed > limit(s + 4.0 + i * 5.0):
 			return true
 	return false
+
+
+# live throttle feedback: -1 too high, 0 ok, +1 too low
+func throttle_advice() -> int:
+	if phase != Phase.RUNNING:
+		return 0
+	if is_too_fast_ahead():
+		return -1
+	if notch > 0 and brake > 0.08:
+		return -1
+	if to_stop() < 120.0 and speed > 2.0 and shown_stop() > next_stop() + GOOD_AT and notch > 0:
+		return -1
+	if speed < 1.5 and notch == 0 and to_stop() > 1.5 and brake < 0.08:
+		return 1
+	if to_stop() > 80.0 and brake < 0.05 and notch < 3 and speed < minf(limit_ahead() * 0.72, pace(stops + 1) * 0.85):
+		return 1
+	return 0
+
+
+# live brake feedback: -2 too hard (hats off), -1 ease off (short), 0 on target, +1 more brake, 99 idle
+func brake_advice() -> int:
+	if phase != Phase.RUNNING:
+		return 99
+	if brake > soft_lever() * 1.05 and speed > 0.6:
+		return -2
+	if is_too_fast_ahead():
+		return 1
+	if to_stop() < 120.0 and speed > 0.6:
+		var off := shown_stop() - next_stop()
+		if off > GOOD_AT:
+			return 1
+		if absf(off) <= GOOD_AT:
+			return 0
+		if brake > 0.08 and off < -GOOD_AT:
+			return -1
+	return 99
 
 
 # where the train comes to rest with the lever held like this
@@ -401,6 +445,8 @@ func _run(delta: float, notch_at: int, lever: float, whistle: bool) -> void:
 		_sound(&"release", 0.8 + notch * 0.15)
 	is_whistling = whistle
 	brake = lerpf(brake, lever, 1.0 - exp(-delta / BRAKE_LAG))
+	if pad:
+		pad.brake.safe_limit = soft_lever()
 	match phase:
 		Phase.BOARDING:
 			_board(delta)
@@ -659,9 +705,16 @@ func _show_marker() -> void:
 	_marker.visible = phase == Phase.RUNNING and speed > 0.6 and to_stop() < 130.0 and state != State.OVER
 	if not _marker.visible:
 		return
+	var off := at - next_stop()
 	var color := Color("e8e4d4")
-	if brake > 0.08:
-		color = Color("ff5a32") if brake > soft_lever() * 1.16 else Color("ffd24a")
+	if brake > soft_lever() * 1.05:
+		color = Color("ff5a32")
+	elif absf(off) <= GOOD_AT:
+		color = Color("6cf06a")
+	elif off > GOOD_AT:
+		color = Color("ff5a32")
+	elif brake > 0.08:
+		color = Color("ffd24a")
 	_marker.material_override = MaterialFactory.unshaded(color)
 	_marker.transform = Transform3D(line.basis(at), line.at(at, 0.0, 0.25))
 
