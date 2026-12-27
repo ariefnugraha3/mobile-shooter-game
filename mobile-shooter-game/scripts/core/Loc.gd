@@ -71,8 +71,8 @@ const STRINGS := {
 	&"credits_page_2_title": {&"en": "MIT NOTICE", &"id": "KETENTUAN MIT"},
 	&"credits_page_3_title": {&"en": "OPEN SOURCE", &"id": "LISENSI LAIN"},
 	&"credits_body": {
-		&"en": "AWIKWOKBOXX\n\n20 POCKET GAMES\n100% CODE-BUILT ART,\nSOUND AND MUSIC.\n\nBUILT WITH GODOT 4\nNEXT > LICENSES",
-		&"id": "AWIKWOKBOXX\n\n20 GAME SAKU\n100% VISUAL, SUARA,\nDAN MUSIK KODE.\n\nDIBUAT DI GODOT 4\nLANJUT > LISENSI",
+		&"en": "AWIKWOKBOXX\n\n21 POCKET GAMES\n100% CODE-BUILT ART,\nSOUND AND MUSIC.\n\nBUILT WITH GODOT 4\nNEXT > LICENSES",
+		&"id": "AWIKWOKBOXX\n\n21 GAME SAKU\n100% VISUAL, SUARA,\nDAN MUSIK KODE.\n\nDIBUAT DI GODOT 4\nLANJUT > LISENSI",
 	},
 	&"license_godot_1": {
 		&"en": "GODOT ENGINE (MIT LICENSE)\n\nCOPYRIGHT (C) 2014-PRESENT\nGODOT ENGINE CONTRIBUTORS.\nCOPYRIGHT (C) 2007-2014\nJUAN LINIETSKY, ARIEL MANZUR.\n\nPERMISSION IS HEREBY GRANTED, FREE\nOF CHARGE, TO ANY PERSON OBTAINING\nA COPY OF THIS SOFTWARE AND\nASSOCIATED DOCUMENTATION FILES, TO\nDEAL IN THE SOFTWARE WITHOUT\nRESTRICTION, INCLUDING WITHOUT\nLIMITATION THE RIGHTS TO USE, COPY,\nMODIFY, MERGE, PUBLISH, DISTRIBUTE,\nSUBLICENSE, AND/OR SELL COPIES.",
@@ -155,6 +155,7 @@ const STRINGS := {
 	&"ctrl_tin_central": {&"en": "EIGHT JACKS + CORDS", &"id": "LUBANG + KABEL"},
 	&"ctrl_tin_safari": {&"en": "A CAMERA TO HOLD", &"id": "KAMERA SAKU"},
 	&"ctrl_tin_rocket": {&"en": "FIVE INSTRUMENTS", &"id": "LIMA ALAT UKUR"},
+	&"ctrl_tin_patch": {&"en": "WRENCH, PRESS + PUMP", &"id": "KUNCI, PRES + POMPA"},
 }
 
 # printed labels on all 21 physical controller pads (START stays START in every language)
@@ -162,6 +163,7 @@ const PAD_LABELS := {
 	"START": {&"en": "START", &"id": "START"},
 	"OK": {&"en": "OK", &"id": "OK"},
 	"BACK": {&"en": "BACK", &"id": "BALIK"},
+	"CANCEL": {&"en": "CANCEL", &"id": "BATAL"},
 	"MOVE": {&"en": "MOVE", &"id": "GERAK"},
 	"AIM / FIRE": {&"en": "AIM / FIRE", &"id": "BIDIK / TEMBAK"},
 	"BRAKE": {&"en": "BRAKE", &"id": "REM"},
@@ -206,6 +208,8 @@ const PAD_LABELS := {
 	"TILT": {&"en": "TILT", &"id": "MIRING"},
 	"AIR": {&"en": "AIR", &"id": "UDARA"},
 	"STEAM": {&"en": "STEAM", &"id": "UAP"},
+	"WRENCH": {&"en": "WRENCH", &"id": "KUNCI"},
+	"PATCH": {&"en": "PATCH", &"id": "TAMBAL"},
 }
 
 static var current: StringName = &"en"

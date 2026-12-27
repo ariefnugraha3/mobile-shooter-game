@@ -23,7 +23,8 @@ const SECTIONS := {
 	"central": &"tin_central", "switchboard": &"tin_central",
 	"safari": &"tin_safari", "photos": &"tin_safari",
 	"rocket": &"tin_rocket", "ascent": &"tin_rocket",
-	"assets": &"home", "artstyle": &"tin_platoon", "sound": &"home", "android": &"home",
+	"patch": &"tin_patch", "workshop": &"tin_patch",
+	"assets": &"home", "artstyle": &"tin_platoon", "sound": &"home", "android": &"home", "menupad": &"home",
 }
 
 var _save_path := "user://smoke_test_%d.cfg" % OS.get_process_id()
@@ -216,6 +217,7 @@ func _test_console() -> void:
 		_check(hud != null, "%s has a GameHud" % game.title)
 		if hud != null:
 			_check_menus_fit(hud)
+			_check_hud_in_bounds(hud)
 			var menu_panel: BoxContainer = hud._panels.get(&"menu")
 			var has_guide_below := false
 			if menu_panel != null:
@@ -556,12 +558,13 @@ func _test_difficulty() -> void:
 	var trap: TinTrapeze = _console.cartridge
 	trap.difficulty = Difficulty.Level.EASY
 	trap.start_run()
-	var trap_easy := [trap.act.reach, trap.act.drain(), trap.act.fall_cost]
+	var trap_easy := [trap.act.reach, trap.act.drain(), trap.act.fall_cost, trap.act.max_lives, trap.act.hang_limit]
 	trap._set_state(TinTrapeze.State.OVER)
 	trap.difficulty = Difficulty.Level.HARD
 	trap.start_run()
-	_check(trap_easy[0] > trap.act.reach and trap_easy[1] < trap.act.drain() and trap_easy[2] < trap.act.fall_cost,
-			"17. tin_trapeze tunes catch reach, cheer drain & fall cost")
+	_check(trap_easy[0] > trap.act.reach and trap_easy[1] < trap.act.drain() and trap_easy[2] < trap.act.fall_cost \
+			and trap_easy[3] > trap.act.max_lives and trap_easy[4] > trap.act.hang_limit,
+			"17. tin_trapeze tunes catch reach, cheer drain, fall cost, lives & jump timer")
 
 	await _insert(&"tin_central")
 	var cent: TinCentral = _console.cartridge
@@ -595,6 +598,18 @@ func _test_difficulty() -> void:
 	rock.start_run()
 	_check(rock_easy[0] < rock.cockpit.pace() and rock_easy[1] < rock.cockpit.wear and rock_easy[2] > rock.cockpit.wake_scale,
 			"20. tin_rocket tunes gauge drift, hull wear & wake schedule")
+
+	await _insert(&"tin_patch")
+	var pat: TinPatch = _console.cartridge
+	pat.difficulty = Difficulty.Level.EASY
+	pat.start_run()
+	var pat_easy := [pat.shop.max_stars, pat.shop.patience_scale, pat.shop.sweep_scale, pat.shop.zone_scale]
+	pat._set_state(TinPatch.State.OVER)
+	pat.difficulty = Difficulty.Level.HARD
+	pat.start_run()
+	_check(pat_easy[0] == 4 and pat.shop.max_stars == 2 and pat_easy[1] > pat.shop.patience_scale
+			and pat_easy[2] < pat.shop.sweep_scale and pat_easy[3] > pat.shop.zone_scale,
+			"21. tin_patch tunes stars, patience, patch sweep & target zones")
 
 	# restore MEDIUM defaults in save so subsequent sections start on MEDIUM
 	for game in Cartridges.GAMES:
@@ -2240,6 +2255,33 @@ func _test_combat() -> void:
 			break
 	_check(telegraph_frames >= 12 and telegraph_frames <= 20, "shot is telegraphed (%d frames)" % telegraph_frames)
 
+	# commander health bar only shows while an actual commander is on screen, never when its pooled node is reused
+	var hud: PlatoonHud = _game.get_node("%PlatoonHud")
+	var boss := _game.spawn_enemy(MeshFactory.Kind.COMMANDER, Vector3(0, 0, _game.view.position.y - 1.0), 4)
+	await _frames(2)
+	_check(not hud._boss_box.visible, "commander bar stays hidden before the commander enters view")
+	boss.position.z = _game.view.position.y + 2.0
+	await _frames(2)
+	_check(hud._boss_box.visible, "commander bar shows once the commander is on screen")
+	boss.take_hit(10)
+	await _physics(3)
+	await _frames(2)
+	_check(_game.commander == null and not hud._boss_box.visible, "killing the commander clears the commander bar")
+	var reused := _game.spawn_enemy(MeshFactory.Kind.GRUNT, Vector3(0, 0, _game.view.position.y + 2.0), 2)
+	await _frames(2)
+	_check(reused == boss and _game.commander == null and not hud._boss_box.visible,
+			"reusing the commander pool slot for a grunt does not show the commander bar")
+	reused.take_hit(10)
+	await _physics(3)
+	var leaving := _game.spawn_enemy(MeshFactory.Kind.COMMANDER, Vector3(0, 0, _game.view.end.y + 2.0), 4)
+	await _physics(3)
+	var after_leave := _game.spawn_enemy(MeshFactory.Kind.GRUNT, Vector3(0, 0, _game.view.position.y + 2.0), 2)
+	await _frames(2)
+	_check(after_leave == leaving and _game.commander == null and not hud._boss_box.visible,
+			"a commander that walks off screen clears its bar even after its slot is reused")
+	after_leave.take_hit(10)
+	await _physics(3)
+
 	player.hp = 1
 	_game.fire_enemy_bullet(player.position + Vector3(0, 0.9, -1), Vector3.BACK, 8.5)
 	await _physics(20)
@@ -2886,13 +2928,20 @@ func _test_copter() -> void:
 
 	var power_rect := pad.power.get_global_rect()
 	var power_up := power_rect.position + Vector2(power_rect.size.x * 0.6, power_rect.size.y * 0.25)
-	for k in 2:
-		_touch(1, power_up, true)
-		_touch(1, Vector2.ZERO, false)
-	_check(pad.power.notch == Airlift.HOVER + 2, "tapping UP clicks power up and stays (%d)" % pad.power.notch)
-	_airlift(game, 1.0)
-	_check(lift.y > height + 0.8, "more power climbs")
-	pad.power.notch = Airlift.HOVER
+	var power_down := power_rect.position + Vector2(power_rect.size.x * 0.6, power_rect.size.y * 0.75)
+	_touch(1, power_up, true)
+	game.step(1.0 / 60.0)
+	_check(lift.lift > 3.0 and lift.y > height, "holding UP climbs immediately on the very first frame (lift %.2f)" % lift.lift)
+	_airlift(game, 0.35)
+	var climbed_y := lift.y
+	_check(climbed_y > height + 1.0, "holding UP climbs briskly")
+	# reversing straight to DOWN responds on the exact same tick with zero delay
+	_drag(1, power_down)
+	game.step(1.0 / 60.0)
+	_check(lift.lift < -3.0 and lift.y < climbed_y, "switching to DOWN descends immediately with zero delay (lift %.2f)" % lift.lift)
+	_touch(1, Vector2.ZERO, false)
+	game.step(1.0 / 60.0)
+	_check(absf(lift.lift) < 0.01 and pad.power.notch == lift.hover(), "releasing UP/DOWN immediately levels out and hovers")
 	var stick := _middle(pad.stick)
 	_touch(2, stick, true)
 	_drag(2, stick + Vector2(80, -80))
@@ -2900,11 +2949,15 @@ func _test_copter() -> void:
 	_check(lift.x > 0.8 and lift.s > 0.8, "the stick leans it to the right and forwards")
 	_check(lift.swing.x < -0.05 and lift.swing.y < -0.05, "the ladder lags behind")
 	_touch(2, Vector2.ZERO, false)
+	var before_w := lift.y
 	_press_key(KEY_W, true)
-	await _frames(3)
+	await _frames(2)
+	game.step(1.0 / 60.0)
+	_check(lift.lift > 3.0 and lift.y > before_w, "keyboard: holding W climbs immediately")
 	_press_key(KEY_W, false)
 	await _frames(2)
-	_check(pad.power.notch == Airlift.HOVER + 1, "keyboard: W is one notch")
+	game.step(1.0 / 60.0)
+	_check(absf(lift.lift) < 0.01, "keyboard: releasing W hovers immediately")
 	_press_key(KEY_LEFT, true)
 	await _frames(2)
 	_check(pad.lean().x < -0.9, "arrows lean")
@@ -4425,7 +4478,7 @@ func _test_shop() -> void:
 	var special: StringName = Cartridges.special()[0].id
 	var specials := Cartridges.special().map(func(game: Dictionary) -> StringName: return game.id)
 	var last := Cartridges.GAMES.slice(-specials.size()).map(func(game: Dictionary) -> StringName: return game.id)
-	_check(specials.size() == 5 and specials == last, "five special games stand at the end of the shelf %s" % [specials])
+	_check(specials.size() == 6 and specials == last, "six special games stand at the end of the shelf %s" % [specials])
 	_check(Cartridges.GAMES.all(func(game: Dictionary) -> bool: return _console.may_play(game.id) != game.has("is_special")), "all the others are free")
 	var home: Home = _console.cartridge
 	if home.is_booting:
@@ -4794,18 +4847,37 @@ func _test_trapeze() -> void:
 			break
 	_check(early.mode == TrapezeAct.Mode.HANG and early.on == 1, "holding GRAB early still catches the next bar")
 
-	# falling into the net costs cheer and returns safely to the bar
+	# falling into the net costs cheer and 1 life, then returns safely while lives remain
 	_touch(0, at, true)
 	_swing_act(game, 0.02)
 	_touch(0, Vector2.ZERO, false)
 	act.at = Vector2(act.rig().x, 2.7)
 	act.velocity = Vector2(0, -3)
 	cheer = act.cheer
+	var lives_before := act.lives
 	_swing_act(game, 0.05)
-	_check(act.mode == TrapezeAct.Mode.FALL and cheer - act.cheer > TrapezeAct.FALL_COST * 0.9, "a fall costs cheer")
+	_check(act.mode == TrapezeAct.Mode.FALL and cheer - act.cheer > TrapezeAct.FALL_COST * 0.9 and act.lives == lives_before - 1,
+			"a fall costs cheer and 1 life")
 	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return act.mode == TrapezeAct.Mode.HANG)
 	_swing_act(game, 0.4)
 	_check(act.mode == TrapezeAct.Mode.HANG, "and returns safely swinging on the last bar")
+
+	# waiting too long on a bar runs out the jump timer and slips into the net
+	lives_before = act.lives
+	_swing_act(game, act.hang_limit_now() + 0.2)
+	_check(act.mode == TrapezeAct.Mode.FALL and act.lives == lives_before - 1,
+			"waiting too long to jump slips off the bar and costs 1 life")
+	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return act.mode == TrapezeAct.Mode.HANG)
+
+	# repeated failures until 0 lives trigger Game Over even with cheer remaining
+	act.cheer = 0.9
+	act.lives = 1
+	act.hang_left = 0.05
+	_swing_act(game, 0.1)
+	_check(act.lives == 0 and act.is_over and game.phase == TinTrapeze.Phase.QUIET,
+			"losing the last life ends the run immediately")
+	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return game.state == TinTrapeze.State.OVER)
+	_check(game.state == TinTrapeze.State.OVER, "repeated falls reach GAME OVER")
 
 	# what hangs there
 	var kinds := {}
@@ -4818,8 +4890,8 @@ func _test_trapeze() -> void:
 		far = maxf(far, long.rigs[-1].x - long.rigs[-2].x)
 	_check(kinds.size() == TrapezeAct.Kind.size() and far < 6.8, "all kinds of bars turn up, none out of reach (%.1f)" % far)
 
-	# the end
-	act.is_over = false
+	# the end (cheer empty also triggers Game Over and saves score)
+	game.start_run()
 	game.points = 480
 	act.cheer = 0.0001
 	_swing_act(game, 0.1)
@@ -5514,6 +5586,212 @@ func _all_green(cockpit: Cockpit) -> void:
 		gauge.value = 0.5
 
 
+func _test_patch() -> void:
+	var game: TinPatch = _console.cartridge
+	var pad: TirePad = _console.pad
+	var shop := game.shop
+	await _physics(720)
+	_check(game.state == TinPatch.State.MENU and shop.fixed > 0, "somebody patches tires behind the title (%d fixed)" % shop.fixed)
+	_check_menus_fit(game.get_node("%PatchHud"))
+
+	game.set_physics_process(false)
+	seed(5)
+	game.difficulty = Difficulty.Level.EASY
+	game.start_run()
+	await _frames(2)
+	shop.seat(Vehicles.Kind.SEDAN, 0)
+	shop.seat(Vehicles.Kind.ONTHEL, 1)
+	shop.seat(Vehicles.Kind.TRUCK, 2)
+	game.step(1.0 / 60.0)
+	await _frames(2)
+	_check_hud_in_bounds(game.get_node("%PatchHud"))
+	game._set_state(TinPatch.State.OVER)
+	game.difficulty = Difficulty.Level.MEDIUM
+	game.start_run()
+	await _frames(2)
+	_check(shop.stars == shop.max_stars and shop.fixed == 0 and game.phase == TinPatch.Phase.WORKING, "START opens the stall with full stars")
+
+	# controls fit on the deck and stay clear of START
+	var deck := pad.get_global_rect()
+	for i in 3:
+		var btn: PadButton = [pad.wrench, pad.patch, pad.pump][i]
+		var rect := btn.get_global_rect()
+		var lamp := pad.global_position + pad.lamp_at(i)
+		_check(deck.grow(1.0).encloses(rect), "tire button %d fits on the deck" % i)
+		_check(not pad.pills.any(func(pill: PillButton) -> bool: return pill.covers(lamp) or pill.covers(Vector2(rect.get_center().x, rect.position.y))),
+				"START stays clear of tire button %d and its lamp" % i)
+
+	# 1. ONTHEL bicycle has 0 bolts and jumps straight to PATCH
+	shop.reset()
+	shop.is_open = false
+	var bike := shop.seat(Vehicles.Kind.ONTHEL, 0)
+	game.step(1.0 / 60.0)
+	_check(bike != null and shop.stage == TireShop.Stage.PATCH and pad._lights == [TirePad.Light.DONE, TirePad.Light.ACTIVE, TirePad.Light.OFF],
+			"ONTHEL skips bolts straight to PATCH and lights the middle lamp")
+
+	# Stage 2 miss freezes cursor; gold center hit pre-fills 12.5 PSI
+	shop.cursor = 0.02
+	_touch(0, pad.patch.get_global_rect().get_center(), true)
+	_touch(0, Vector2.ZERO, false)
+	_check(shop.stage == TireShop.Stage.PATCH and shop.freeze_left > 0.0, "missing the patch zone freezes the bar briefly")
+	shop.freeze_left = 0.0
+	shop.cursor = 0.5
+	_touch(0, pad.patch.get_global_rect().get_center(), true)
+	_touch(0, Vector2.ZERO, false)
+	_check(shop.stage == TireShop.Stage.PUMP and shop.got_perfect and is_equal_approx(shop.psi, TireShop.PERFECT_PREFILL_PSI),
+			"gold patch pre-fills %.1f PSI and advances to PUMP" % shop.psi)
+	game.step(1.0 / 60.0)
+	_check(pad._lights == [TirePad.Light.DONE, TirePad.Light.DONE, TirePad.Light.ACTIVE], "lamp moves to PUMP")
+
+	# Stage 3 hold pump into green band and release completes vehicle
+	var pump_pt := pad.pump.get_global_rect().get_center()
+	_touch(0, pump_pt, true)
+	var guard := 0
+	while shop.psi < (shop.zone_min + shop.zone_max) * 0.5 and guard < 180:
+		game.step(1.0 / 60.0)
+		guard += 1
+	_check(shop.psi >= shop.zone_min and shop.psi <= shop.zone_max, "holding PUMP raises PSI into the green band (%.1f)" % shop.psi)
+	_touch(0, Vector2.ZERO, false)
+	game.step(1.0 / 60.0)
+	_check(shop.fixed == 1 and shop.streak == 1 and game.points > 0, "releasing in green finishes the tire (%d pts)" % game.points)
+
+	# 2. SEDAN requires 4 wrench taps, wrong tool stalls briefly, overpressure explodes
+	shop.seat(Vehicles.Kind.SEDAN, 0)
+	game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.BOLTS and shop.bolts_total == 4, "SEDAN starts on BOLTS with 4 nuts")
+	_touch(0, pad.patch.get_global_rect().get_center(), true)
+	_touch(0, Vector2.ZERO, false)
+	_check(shop.lock_left > 0.0 and shop.bolts_done == 0, "pressing PATCH during BOLTS stalls instead of unbolting")
+	shop.lock_left = 0.0
+	for _k in 4:
+		_touch(0, pad.wrench.get_global_rect().get_center(), true)
+		_touch(0, Vector2.ZERO, false)
+	_check(shop.stage == TireShop.Stage.PATCH, "4 wrench taps move SEDAN to PATCH")
+	shop.cursor = 0.5 + shop.green_half * 0.65
+	shop.press_patch()
+	_check(shop.stage == TireShop.Stage.PUMP and not shop.got_perfect and is_equal_approx(shop.psi, 0.0),
+			"green non-gold patch starts PUMP at 0 PSI")
+	# hold pump past zone_max + OVERPRESSURE_TOL -> BOOM!
+	_touch(0, pump_pt, true)
+	guard = 0
+	while shop.overpressure_left <= 0.0 and guard < 240:
+		game.step(1.0 / 60.0)
+		guard += 1
+	_touch(0, Vector2.ZERO, false)
+	_check(shop.overpressure_left > 0.0, "overpumping explodes the tire and cools down")
+	for _k in roundi((TireShop.EXPLODE_PENALTY + 0.1) * 60.0):
+		game.step(1.0 / 60.0)
+	_check(is_equal_approx(shop.psi, 0.0) and shop.overpressure_left == 0.0, "after explosion cooldown PSI resets to 0")
+
+	# 3. OJOL speed tip & VIP mistake penalty & 8-streak star comeback
+	shop.reset()
+	shop.is_open = false
+	var ojol := shop.seat(Vehicles.Kind.OJOL, 0)
+	var tips := [false]
+	shop.finished.connect(func(_c: TireShop.Customer, _g: int, _p: bool, tip: bool) -> void: tips[0] = tip)
+	shop.bolts_done = shop.bolts_total
+	shop._enter_pump(true)
+	shop.psi = (shop.zone_min + shop.zone_max) * 0.5
+	ojol.patience = 0.85
+	shop.is_pumping = true
+	shop.pump_up()
+	_check(tips[0], "fast OJOL service pays a speed tip bonus")
+
+	var vip := shop.seat(Vehicles.Kind.VIP, 0)
+	var before_p := vip.patience
+	shop.press_patch()
+	_check(vip.patience < before_p - 0.05, "mistake on VIP costs extra patience (%.2f -> %.2f)" % [before_p, vip.patience])
+
+	shop.stars = 1
+	shop.clean_run = TireShop.COMEBACK - 1
+	shop._enter_pump(true)
+	shop.psi = (shop.zone_min + shop.zone_max) * 0.5
+	shop.is_pumping = true
+	shop.pump_up()
+	_check(shop.stars == 2, "8 clean vehicles in a row restore a lost star")
+
+	# 4. Pause freezes everything & cancels pumping
+	shop.seat(Vehicles.Kind.TRUCK, 0)
+	shop._enter_pump(false)
+	_touch(0, pump_pt, true)
+	game.step(0.25)
+	var psi_before := shop.psi
+	game.set_paused(true)
+	_check(game.paused and not shop.is_pumping and not pad.pump.is_held, "pause cancels an active pump hold")
+	_touch(0, Vector2.ZERO, false)
+	game.set_paused(false)
+	_check(not game.paused and is_equal_approx(shop.psi, psi_before), "resuming keeps PSI intact")
+
+	# 5. Losing all stars triggers LOST -> OVER and records best score
+	game.points = 1450
+	shop.stars = 1
+	shop.active().patience = 0.01
+	game.step(0.4)
+	_check(game.phase == TinPatch.Phase.LOST and shop.stars == 0, "running out of stars closes the stall")
+	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return game.state == TinPatch.State.OVER)
+	_check(game.state == TinPatch.State.OVER and _console.save.best_of(&"tin_patch") >= 1450,
+			"game over keeps the high score (%d)" % _console.save.best_of(&"tin_patch"))
+	game.start_run()
+	_check(game.state == TinPatch.State.PLAYING and shop.stars == shop.max_stars and game.points == 0,
+			"START restarts cleanly after game over")
+	game.set_physics_process(true)
+
+
+# a bot fixes tires through all 5 Indonesian roadside places
+func _test_workshop() -> void:
+	var game: TinPatch = _console.cartridge
+	_check_places(PatchPlaces.ALL, ["road", "ground", "sky", "ridge"])
+	seed(7)
+	game.set_physics_process(false)
+	game.start_run()
+	await _frames(2)
+	var nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	var shop := game.shop
+	var bot := PatchBot.new()
+	bot.bolt_pace = 0.14
+	bot.aim_error = 0.01
+	bot.pump_margin = 0.12
+	bot.slip = 0.0
+	var places := {}
+	var seen_kinds := {}
+	var time := 0.0
+	var slow := 0
+	var light := game.street._sun.light_color
+	var sudden := 0.0
+	var was_pumping := false
+	while time < 420.0 and places.size() < PatchPlaces.ALL.size():
+		bot.think(shop, 1.0 / 60.0)
+		if bot.wrench_tap:
+			shop.press_wrench()
+		if bot.patch_tap:
+			shop.press_patch()
+		if bot.pump_hold and not was_pumping:
+			shop.pump_down()
+		elif not bot.pump_hold and was_pumping:
+			shop.pump_up()
+		was_pumping = bot.pump_hold
+		if shop.active() != null:
+			seen_kinds[shop.active().kind] = true
+		shop.stars = maxi(shop.stars, 2)
+		var began := Time.get_ticks_usec()
+		game._run(1.0 / 60.0)
+		slow += int(Time.get_ticks_usec() - began > 12000)
+		time += 1.0 / 60.0
+		places[game.street.place()] = true
+		var now := game.street._sun.light_color
+		sudden = maxf(sudden, Vector3(now.r - light.r, now.g - light.g, now.b - light.b).length())
+		light = now
+		if roundi(time * 60.0) % 60 == 0:
+			await process_frame
+	game.set_physics_process(true)
+	_check(places.size() == PatchPlaces.ALL.size(), "the stall moves through all %d places (%d fixed, %.0f s)" % [places.size(), shop.fixed, time])
+	_check(seen_kinds.size() >= 6, "nearly every vehicle class visits the stall (%d of %d)" % [seen_kinds.size(), Vehicles.Kind.size()])
+	_check(sudden < 0.02, "the light changes gradually (%.3f)" % sudden)
+	_check(slow <= 3, "a step does not take long (%d slow steps)" % slow)
+	await _frames(3)
+	_check(absi(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)) - nodes) < 20, "nothing piles up (%d vs %d)" % [int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), nodes])
+
+
 func _test_assets() -> void:
 	var banned := ["png", "jpg", "glb", "gltf", "obj", "wav", "ogg", "mp3"]
 	var found := _find_files("res://", banned)
@@ -5733,7 +6011,15 @@ func _test_artstyle() -> void:
 	_check(sights.size() == RocketFactory.Scene.size() and heaviest <= 240, "what the rocket passes stays light (up to %d triangles)" % heaviest)
 	var rocket := _triangles(RocketFactory.hull()) + _triangles(RocketFactory.nose(0)) + _triangles(RocketFactory.pane(0)) + _triangles(RocketFactory.pilot(true))
 	_check(rocket <= 1000 and _triangles(RocketFactory.jumper()) <= 500 and _triangles(RocketFactory.gantry()) <= 500, "so do rocket, pilot and island (%d, %d, %d)" % [rocket, _triangles(RocketFactory.jumper()), _triangles(RocketFactory.gantry())])
-	for id: StringName in [&"tin_rally", &"tin_cargo", &"tin_angler", &"tin_express", &"tin_signal", &"tin_diner", &"tin_vault", &"tin_copter", &"tin_pinball", &"tin_marble", &"tin_boxer", &"tin_fire", &"tin_castle", &"tin_beat", &"tin_kite", &"tin_trapeze", &"tin_central", &"tin_safari", &"tin_rocket", &"home"]:
+	var fleet := {}
+	heaviest = 0
+	for kind: Vehicles.Kind in Vehicles.Kind.values():
+		fleet[PatchFactory.vehicle(kind).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]] = kind
+		heaviest = maxi(heaviest, _triangles(PatchFactory.vehicle(kind)))
+	_check(fleet.size() == Vehicles.Kind.size() and heaviest <= 500, "every tire-shop vehicle has its own silhouette (up to %d triangles)" % heaviest)
+	var bench_tris := _triangles(PatchFactory.workbench()) + _triangles(PatchFactory.tire()) + _triangles(PatchFactory.rim()) + _triangles(PatchFactory.wrench()) + _triangles(PatchFactory.patch_clamp()) + _triangles(PatchFactory.pump_body()) + _triangles(PatchFactory.pump_handle())
+	_check(_triangles(PatchFactory.tent()) <= 120 and bench_tris <= 600, "roadside tent and workbench stay light (%d, %d)" % [_triangles(PatchFactory.tent()), bench_tris])
+	for id: StringName in [&"tin_rally", &"tin_cargo", &"tin_angler", &"tin_express", &"tin_signal", &"tin_diner", &"tin_vault", &"tin_copter", &"tin_pinball", &"tin_marble", &"tin_boxer", &"tin_fire", &"tin_castle", &"tin_beat", &"tin_kite", &"tin_trapeze", &"tin_central", &"tin_safari", &"tin_rocket", &"tin_patch", &"home"]:
 		await _insert(id)
 		_check_look()
 
@@ -5995,6 +6281,165 @@ func _test_android() -> void:
 			"export_presets.cfg defines Test APK + Play Store AAB (arm32+arm64, SDK 24..35) with zero keystore secrets")
 
 
+# animated UP/DOWN + OK/CANCEL menu controller across minigame menus, difficulty picker, pause, draft, over & beat sync
+func _test_menupad() -> void:
+	var deck: Rect2 = _main.get_node("%ControlDeck").get_global_rect()
+	var mpad: MenuPad = _console.menu_pad
+	_check(mpad != null and not _console.is_menu_pad_active() and not _console._menu_bay.visible,
+			"Home shelf starts with ButtonPad rather than MenuPad")
+
+	# wide tablet ergonomics for MenuPad
+	var wide_deck := Vector2(1048.0, 314.0)
+	var wide_menu := MenuPad.new()
+	root.add_child(wide_menu)
+	wide_menu.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	wide_menu.size = wide_deck
+	wide_menu._arrange()
+	_check(is_equal_approx(wide_menu.up.get_rect().get_center().x, ControlPad.PHONE_WIDTH * 0.25)
+			and wide_deck.x - wide_menu.ok.get_rect().end.x < 120.0,
+			"MenuPad anchors UP/DOWN and OK/CANCEL to the outer edges on wide tablets")
+	wide_menu.free()
+
+	# enter a minigame: MenuPad rises behind the opening shutter on its title menu
+	_console.shop.is_owned = true
+	await _insert(&"tin_platoon")
+	var platoon: TinPlatoon = _console.cartridge
+	var hud: PlatoonHud = _find_hud(platoon)
+	_check(_console.is_menu_pad_active() and _console._menu_bay.visible and not _console._game_bay.visible,
+			"minigame title menu activates MenuPad")
+	_check(mpad.is_processing_input() and not _console.pad.is_processing_input(),
+			"MenuPad owns deck input while gameplay pad stays muted on title menu")
+	_check(deck.grow(1.0).encloses(mpad.get_global_rect()), "MenuPad stays inside the deck")
+	for part in mpad.parts:
+		_check(part.scale.is_equal_approx(Vector2.ONE), "MenuPad part %s seated cleanly" % part.get_class())
+		for pill: PillButton in mpad.pills:
+			_check(not part.get_global_rect().intersects(pill.get_global_rect().grow(4.0)),
+					"MenuPad part stays clear of %s" % pill.name)
+
+	# Indonesian localization switches CANCEL -> BATAL while OK stays OK
+	_check(mpad.ok._letter.text == "OK" and mpad.cancel._letter.text == "CANCEL",
+			"MenuPad reads OK and CANCEL in English")
+	_console.set_language(&"id")
+	_check(mpad.ok._letter.text == "OK" and mpad.cancel._letter.text == "BATAL",
+			"MenuPad switches CANCEL to BATAL in Indonesian")
+	_console.set_language(&"en")
+
+	# navigate Title Menu using UP / DOWN / OK
+	_check(hud.active_menu() == &"menu" and hud.menu_index() == 0, "title menu starts focused on START")
+	_tap_at(_middle(mpad.down))
+	_check(hud.menu_index() == 1, "DOWN moves focus to HOW TO PLAY")
+	_tap_at(_middle(mpad.down))
+	_check(hud.menu_index() == 2, "DOWN moves focus to SOUND")
+	var was_muted := _console.save.muted
+	_tap_at(_middle(mpad.ok))
+	_check(_console.save.muted != was_muted, "OK on SOUND toggles mute")
+	_tap_at(_middle(mpad.ok))
+	_check(_console.save.muted == was_muted, "OK again restores mute")
+
+	# open HOW TO PLAY via MenuPad, flip page with DOWN, close with CANCEL
+	_tap_at(_middle(mpad.up))
+	_check(hud.menu_index() == 1, "UP moves focus back to HOW TO PLAY")
+	_tap_at(_middle(mpad.ok))
+	await _frames(2)
+	_check(_console._guide.visible and _console.is_menu_pad_active() and _console._guide._page == 0,
+			"OK opens HOW TO PLAY while keeping MenuPad active")
+	_tap_at(_middle(mpad.down))
+	_check(_console._guide._page == 1, "DOWN flips tutorial to page 2")
+	_tap_at(_middle(mpad.cancel))
+	await _frames(2)
+	_check(not _console._guide.visible and _console.is_menu_pad_active(),
+			"CANCEL closes tutorial and stays on title menu")
+
+	# open Difficulty Picker via MenuPad OK on START, navigate with UP/DOWN, test CANCEL and OK
+	_tap_at(_middle(mpad.up))
+	_check(hud.menu_index() == 0, "UP returns focus to START")
+	_tap_at(_middle(mpad.ok))
+	await _frames(2)
+	var picker: DifficultyPicker = _console._picker
+	_check(picker.visible and _console.is_menu_pad_active(),
+			"OK on START opens difficulty picker with MenuPad active")
+	var start_diff := picker._selected
+	_tap_at(_middle(mpad.down))
+	_check(picker._selected == Difficulty.clamp_level(posmod(int(start_diff) + 1, Difficulty.ALL.size())),
+			"DOWN steps difficulty selection")
+	_tap_at(_middle(mpad.up))
+	_check(picker._selected == start_diff, "UP steps difficulty selection back")
+	_tap_at(_middle(mpad.cancel))
+	await _frames(2)
+	_check(not picker.visible and platoon.state == TinPlatoon.State.MAIN_MENU and _console.is_menu_pad_active(),
+			"CANCEL closes difficulty picker without starting")
+
+	# confirm difficulty -> animated transition from MenuPad to TwinStickPad
+	_tap_at(_middle(mpad.ok))
+	await _frames(2)
+	picker._selected = Difficulty.Level.EASY
+	picker._render()
+	_tap_at(_middle(mpad.ok))
+	await _frames(2)
+	var animated_to_game := _console._bay_tween != null and _console._bay_tween.is_running()
+	_check(not picker.visible and platoon.state == TinPlatoon.State.PLAYING and platoon.difficulty == Difficulty.Level.EASY,
+			"OK on difficulty picker starts the run on chosen difficulty")
+	_check(animated_to_game, "switching from MenuPad to gameplay pad animates smoothly")
+	await _frames(25)
+	_check(not _console.is_menu_pad_active() and _console._game_bay.visible and not _console._menu_bay.visible
+			and _console._game_bay.position.is_equal_approx(Vector2.ZERO) and _console.pad.is_processing_input(),
+			"after transition, gameplay pad is seated and active")
+
+	# pause -> animated transition to MenuPad, CANCEL resumes and animates back to gameplay pad
+	platoon.set_paused(true)
+	await _frames(2)
+	var animated_to_menu := _console._bay_tween != null and _console._bay_tween.is_running()
+	_check(animated_to_menu and _console.is_menu_pad_active(), "opening Pause animates deck to MenuPad")
+	await _frames(25)
+	_check(_console._menu_bay.visible and not _console._game_bay.visible and mpad.is_processing_input()
+			and _console._menu_bay.position.is_equal_approx(Vector2.ZERO),
+			"MenuPad settles flush on Pause menu")
+	_tap_at(_middle(mpad.down))
+	_check(hud.menu_index() == 1, "DOWN navigates Pause menu items")
+	_tap_at(_middle(mpad.cancel))
+	await _frames(25)
+	_check(not platoon.paused and not _console.is_menu_pad_active() and _console._game_bay.visible,
+			"CANCEL on Pause menu resumes gameplay and animates back to gameplay pad")
+
+	# Platoon Upgrade Draft -> MenuPad picks card with DOWN + OK
+	platoon._clear_wave()
+	hud._draft_opened_at = -1000
+	await _frames(25)
+	_check(platoon.state == TinPlatoon.State.UPGRADE_SELECT and _console.is_menu_pad_active() and hud.active_menu() == &"draft",
+			"upgrade draft switches deck to MenuPad")
+	_tap_at(_middle(mpad.down))
+	_check(hud.menu_index() == 1, "DOWN selects second upgrade card")
+	_tap_at(_middle(mpad.ok))
+	await _frames(25)
+	_check(platoon.state == TinPlatoon.State.PLAYING and platoon.wave == 2 and not _console.is_menu_pad_active(),
+			"OK picks highlighted upgrade card and animates back to TwinStickPad")
+
+	# Game Over -> MenuPad active, CANCEL ejects back to Home shelf (ButtonPad)
+	platoon._end_run()
+	await _frames(25)
+	_check(platoon.state == TinPlatoon.State.GAME_OVER and _console.is_menu_pad_active() and hud.active_menu() == &"over",
+			"Game Over menu switches deck to MenuPad")
+	_tap_at(_middle(mpad.cancel))
+	for k in 90:
+		await process_frame
+	_check(_console.cartridge.id == Cartridges.HOME and not _console.is_menu_pad_active() and _console._game_bay.visible,
+			"CANCEL on Game Over ejects back to Home shelf with ButtonPad")
+
+	# Beat BOXX SYNC mode keeps DrumPad active instead of MenuPad
+	await _insert(&"tin_beat")
+	var beat: TinBeat = _console.cartridge
+	_check(_console.is_menu_pad_active(), "BEAT BOXX starts with MenuPad on title menu")
+	beat.start_sync()
+	await _frames(25)
+	_check(beat.state == TinBeat.State.SYNC and not _console.is_menu_pad_active() and _console._game_bay.visible,
+			"BEAT BOXX SYNC mode switches to DrumPad so player can strike drums")
+	beat.end_sync()
+	await _frames(25)
+	_check(beat.state == TinBeat.State.MENU and _console.is_menu_pad_active(),
+			"leaving SYNC switches back to MenuPad")
+	await _insert(Cartridges.HOME)
+
+
 # lit surfaces and pixel text, for whatever cartridge is in
 func _check_look() -> void:
 	var viewport: SubViewport = _main.get_node("%SubViewport")
@@ -6037,6 +6482,37 @@ func _check_menus_fit(hud: GameHud) -> void:
 		need = need.max(panel.get_combined_minimum_size() + Vector2(0, GameHud.STRIP_HEIGHT + maxf(panel.offset_top, 0.0) - panel.offset_bottom))
 	_check(need.x <= PsxScreen.HUD_SIZE.x and need.y <= PsxScreen.HUD_SIZE.y,
 			"%s: every menu fits the smallest picture (%s)" % [Cartridges.find(_console.cartridge.id).title, need])
+
+
+func _check_hud_in_bounds(hud: GameHud) -> void:
+	var pic_rect := Rect2(Vector2.ZERO, Vector2(_main.get_node("%SubViewport").size))
+	var readings: Variant = hud.get("_readings")
+	if not (readings is Control):
+		return
+	var clipped := []
+	for child in (readings as Control).get_children():
+		if not (child is Control):
+			continue
+		var c := child as Control
+		var r := c.get_global_rect()
+		var min_sz := c.get_combined_minimum_size()
+		var eff := Rect2(r.position, Vector2(maxf(r.size.x, min_sz.x), maxf(r.size.y, min_sz.y)))
+		if eff.size.x <= 0.1 and eff.size.y <= 0.1:
+			continue
+		# skip full-rect overlays intentionally offset upward (e.g. Safari Marks covering strip)
+		if is_equal_approx(c.anchor_left, 0.0) and is_equal_approx(c.anchor_right, 1.0) \
+				and is_equal_approx(c.anchor_top, 0.0) and is_equal_approx(c.anchor_bottom, 1.0):
+			continue
+		var out := eff.position.x < -0.5 or eff.position.y < -0.5 \
+				or eff.end.x > pic_rect.end.x + 0.5 or eff.end.y > pic_rect.end.y + 0.5
+		var off_center := is_equal_approx(c.anchor_left, 0.5) and is_equal_approx(c.anchor_right, 0.5) \
+				and eff.size.x > 4.0 and absf(eff.get_center().x - pic_rect.get_center().x) > 3.0
+		if out or off_center:
+			var scr: Script = c.get_script()
+			var label: String = String(scr.get_global_name()) if scr != null and scr.get_global_name() != &"" else c.get_class()
+			clipped.append("%s(%s)" % [label, eff])
+	_check(clipped.is_empty(), "%s: all gameplay HUD indicators stay inside screen bounds %s" % [
+		Cartridges.find(_console.cartridge.id).title, clipped])
 
 
 func _triangles(mesh: ArrayMesh) -> int:

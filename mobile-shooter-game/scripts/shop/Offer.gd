@@ -14,6 +14,7 @@ var _buy: TapButton
 var _restore: TapButton
 var _cancel: TapButton
 var _note: Label
+var _selected := 0
 
 
 func _init(shop: Shop) -> void:
@@ -24,7 +25,7 @@ func _init(shop: Shop) -> void:
 	_column = VBoxContainer.new()
 	_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_column.alignment = BoxContainer.ALIGNMENT_CENTER
-	_column.add_theme_constant_override("separation", 5)
+	_column.add_theme_constant_override("separation", 4)
 	add_child(_column)
 	_heading = UiStyle.label("", 3, UiStyle.AMBER)
 	_column.add_child(_heading)
@@ -32,7 +33,7 @@ func _init(shop: Shop) -> void:
 	_column.add_child(_sub)
 	var names := VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	names.add_theme_constant_override("separation", 1)
+	names.add_theme_constant_override("separation", 0)
 	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_child(names)
 	for game in Cartridges.special():
@@ -51,8 +52,10 @@ func _init(shop: Shop) -> void:
 
 func open() -> void:
 	_note.text = ""
+	_selected = 0
 	_localize()
 	_refresh()
+	_refresh_focus()
 	visible = true
 
 
@@ -60,6 +63,27 @@ func close() -> void:
 	if visible:
 		visible = false
 		closed.emit()
+
+
+func move(step: int) -> void:
+	if not visible:
+		return
+	_selected = posmod(_selected + step, 3)
+	_refresh_focus()
+
+
+func confirm() -> void:
+	if not visible:
+		return
+	var btn: TapButton = [_buy, _restore, _cancel][_selected]
+	if not btn.disabled:
+		btn.tapped.emit()
+
+
+func _refresh_focus() -> void:
+	var buttons: Array[TapButton] = [_buy, _restore, _cancel]
+	for i in buttons.size():
+		UiStyle.set_focused(buttons[i], i == _selected)
 
 
 func _process(_delta: float) -> void:

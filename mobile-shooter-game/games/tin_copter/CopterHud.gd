@@ -107,14 +107,14 @@ func _build_overlay() -> void:
 	_overlay.add_child(_readings)
 	_readings.add_child(_sign)
 	_readings.add_child(_gauge)
-	_gauge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE)
+	GameHud.pin(_gauge, Control.PRESET_BOTTOM_LEFT)
 	_gauge.offset_left += 2.0
 	_gauge.offset_right += 2.0
 	_gauge.offset_top -= 28.0
 	_gauge.offset_bottom -= 28.0
 	_can = PipRow.new(CAN, 1, {"#": UiStyle.AMBER}, {"#": UiStyle.RED})
 	_readings.add_child(_can)
-	_can.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_can, Control.PRESET_BOTTOM_LEFT, 6)
 	_readings.add_child(_fuel)
 	_fuel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_fuel.offset_left = 32.0
@@ -141,9 +141,9 @@ func _build_overlay() -> void:
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
 	_add_guide_button(menu)
-	var hint := "ONE CLICK OF POWER\nFOR EVERY PASSENGER"
+	var hint := "HOLD UP/DOWN: FLY HEIGHT\nSTICK: LEAN OVER ROOFS"
 	if not OS.has_feature("mobile"):
-		hint = "W AND S POWER\nARROW KEYS LEAN"
+		hint = "HOLD W / S: UP / DOWN\nARROW KEYS: LEAN"
 	menu.add_child(UiStyle.label(hint, 2))
 	_add_spacer(menu)
 	_add_menu_footer(menu)

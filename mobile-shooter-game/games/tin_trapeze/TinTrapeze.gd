@@ -47,6 +47,8 @@ var _hurt := 0.0
 var _trauma := 0.0
 var _ease_in_left := 0.0
 var _last_way := 0.0
+var _last_tick := 0
+var _slipped_last := false
 var _origin := 0.0
 var _bot := TrapezeBot.new()
 
@@ -69,6 +71,7 @@ func _ready() -> void:
 	act.let_go.connect(func() -> void: _sound(&"cast"))
 	act.grasped.connect(_on_grasped)
 	act.hooped.connect(_on_hooped)
+	act.slipped.connect(func() -> void: _slipped_last = true)
 	act.fell.connect(_on_fell)
 	act.landed.connect(func() -> void: _sound(&"boing", 0.7))
 	act.back_up.connect(func() -> void: is_safe = true)
@@ -112,7 +115,11 @@ func score() -> int:
 
 # what to do right now, for as long as that should not be known yet
 func advice() -> String:
-	if state != State.PLAYING or phase == Phase.QUIET or act.catches > 2:
+	if state != State.PLAYING or phase == Phase.QUIET:
+		return ""
+	if act.mode == TrapezeAct.Mode.HANG and act.hang_left <= 2.0:
+		return "JUMP NOW!"
+	if act.catches > 2:
 		return ""
 	match act.mode:
 		TrapezeAct.Mode.HANG:
@@ -175,6 +182,8 @@ func _begin() -> void:
 	_hurt = 0.0
 	_trauma = 0.0
 	_ease_in_left = 0.0
+	_last_tick = 0
+	_slipped_last = false
 	_bot.reset()
 	act.reset()
 	# the new way begins where the picture is
@@ -198,6 +207,7 @@ func _run(delta: float, is_held: bool) -> void:
 	_rigging.show_act(act, from, delta)
 	_acrobat.show_act(act, from, delta)
 	_creak()
+	_tick_timer()
 	_hurt = maxf(_hurt - delta * 2.0, 0.0)
 	console.set_hurt(_hurt if state == State.PLAYING else 0.0)
 	_place_camera()
@@ -210,6 +220,18 @@ func _creak() -> void:
 		_last_way = way
 		if absf(act.rig().angle) > 0.4:
 			_sound(&"creak", 1.3 if way > 0.0 else 1.15)
+
+
+func _tick_timer() -> void:
+	if state != State.PLAYING or phase != Phase.SWINGING or act.mode != TrapezeAct.Mode.HANG:
+		_last_tick = 0
+		return
+	var secs := ceili(act.hang_left)
+	if secs <= 2 and secs > 0 and secs != _last_tick:
+		_last_tick = secs
+		_sound(&"tick", 1.15 if secs == 1 else 0.95)
+	elif secs > 2:
+		_last_tick = 0
 
 
 func _spot(at: Vector2) -> Vector3:
@@ -241,11 +263,18 @@ func _on_hooped() -> void:
 
 
 func _on_fell() -> void:
+	var was_slip := _slipped_last
+	_slipped_last = false
 	_sound(&"mew", 1.3)
 	_hurt = 0.8
 	_shake(0.35)
 	if state == State.PLAYING:
-		noted.emit("INTO THE NET")
+		if act.lives <= 0:
+			noted.emit("TOO SLOW!" if was_slip else "NO CHANCES LEFT")
+		elif was_slip:
+			noted.emit("TOO SLOW! %d LEFT" % act.lives)
+		else:
+			noted.emit("INTO THE NET  %d LEFT" % act.lives)
 
 
 func _on_silent() -> void:
@@ -253,7 +282,7 @@ func _on_silent() -> void:
 	_quiet_left = QUIET_TIME
 	audio.stop_loops()
 	_sound(&"game_over")
-	announced.emit("THEY GO HOME")
+	announced.emit("OUT OF CHANCES" if act.out_of_lives else "THEY GO HOME")
 
 
 # from the crowd up to the masts, and never narrower than one flight

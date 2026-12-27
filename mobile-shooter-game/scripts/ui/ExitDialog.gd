@@ -15,6 +15,7 @@ var _title: Label
 var _body: Label
 var _cancel_btn: TapButton
 var _confirm_btn: TapButton
+var _selected := 0
 
 
 func _init(console: Console) -> void:
@@ -79,7 +80,9 @@ func _init(console: Console) -> void:
 
 func open(lang := Loc.current) -> void:
 	_lang = lang
+	_selected = 0
 	_render()
+	_refresh_focus()
 	visible = true
 
 
@@ -98,6 +101,28 @@ func confirm() -> void:
 	confirmed.emit()
 
 
+func move(step: int) -> void:
+	if not visible:
+		return
+	_selected = posmod(_selected + step, 2)
+	_console.audio.play(&"move")
+	_refresh_focus()
+
+
+func activate() -> void:
+	if not visible:
+		return
+	if _selected == 0:
+		close()
+	else:
+		confirm()
+
+
+func _refresh_focus() -> void:
+	UiStyle.set_focused(_cancel_btn, _selected == 0)
+	UiStyle.set_focused(_confirm_btn, _selected == 1)
+
+
 # block all pointer/touch events outside the buttons from leaking to Splash or Home underneath
 func _gui_input(event: InputEvent) -> void:
 	if visible and (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse):
@@ -112,6 +137,12 @@ func _input(event: InputEvent) -> void:
 			match (event as InputEventKey).physical_keycode:
 				KEY_ESCAPE, KEY_BACKSPACE, KEY_BACK:
 					close()
+				KEY_UP, KEY_W, KEY_LEFT, KEY_A:
+					move(-1)
+				KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D:
+					move(1)
+				KEY_ENTER, KEY_SPACE:
+					activate()
 		get_viewport().set_input_as_handled()
 
 

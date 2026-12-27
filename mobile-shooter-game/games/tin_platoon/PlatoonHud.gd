@@ -56,7 +56,10 @@ func _process(delta: float) -> void:
 	_wave_bar.set_ratio(_game.wave_progress())
 
 	var boss := _game.commander
-	_boss_box.visible = _banner.visible and boss != null and boss.alive
+	var boss_visible := boss != null and boss.alive and boss.kind == MeshFactory.Kind.COMMANDER \
+			and boss.position.z >= _game.view.position.y - 0.4 \
+			and boss.position.z <= _game.view.end.y + 0.6
+	_boss_box.visible = _banner.visible and boss_visible
 	if _boss_box.visible:
 		_boss_bar.set_ratio(float(boss.hp) / boss.max_hp)
 
@@ -132,6 +135,7 @@ func _build_overlay() -> void:
 	_boss_bar.fill = UiStyle.RED
 	_boss_bar.custom_minimum_size = Vector2(0, 6)
 	_boss_box.add_child(_boss_bar)
+	_boss_box.visible = false
 	_overlay.add_child(_boss_box)
 
 	_make_dim()

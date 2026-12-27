@@ -116,7 +116,7 @@ func _build_overlay() -> void:
 
 	_hooks = HookPips.new()
 	_readings.add_child(_hooks)
-	_hooks.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_hooks, Control.PRESET_TOP_RIGHT, 6)
 	_streak = UiStyle.label("", 2, UiStyle.AMBER)
 	_streak.position = Vector2(6, 6)
 	_readings.add_child(_streak)
@@ -125,7 +125,7 @@ func _build_overlay() -> void:
 	_pull.add_theme_constant_override("separation", 4)
 	_gauge = TensionGauge.new()
 	_pull.add_child(_gauge)
-	_pull.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 8)
+	GameHud.pin(_pull, Control.PRESET_CENTER_TOP, 8)
 
 	_hint = UiStyle.label("", 2)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)

@@ -18,6 +18,7 @@ var touch_index := -1
 var gear := 1.0
 # 0 for the spring hold-button kind
 var notches := 0
+var direct_hold := false
 var hold_start := 0.05
 var hold_speed := 0.90
 # optional safe threshold (0..1) drawn as a white tick on spring meters (green below, red above)
@@ -145,7 +146,7 @@ func _init(notch_count: int, total_width := 148.0) -> void:
 
 func _process(delta: float) -> void:
 	if notches > 0:
-		if touch_index >= 0 and _dir != 0:
+		if not direct_hold and touch_index >= 0 and _dir != 0:
 			_repeat_left -= delta
 			if _repeat_left <= 0.0:
 				notch += _dir
@@ -160,9 +161,27 @@ func _process(delta: float) -> void:
 		_down_btn.hold(PadButton.KEYBOARD, touch_index >= 0 or _key_hold)
 	var target := float(notch) / notches if notches > 0 else value
 	if _shown != target:
-		_shown = lerpf(_shown, target, 1.0 - exp(-delta * EASE))
-		if absf(_shown - target) < 0.002:
+		if direct_hold:
 			_shown = target
+		else:
+			_shown = lerpf(_shown, target, 1.0 - exp(-delta * EASE))
+			if absf(_shown - target) < 0.002:
+				_shown = target
+		_meter.queue_redraw()
+
+
+func active_dir() -> int:
+	return _dir if touch_index >= 0 else _key_dir
+
+
+func snap_notch(to: int) -> void:
+	if notches <= 0:
+		return
+	var next_val := clampf(float(to) / notches, 0.0, 1.0)
+	var changed := not is_equal_approx(value, next_val) or not is_equal_approx(_shown, next_val)
+	value = next_val
+	_shown = next_val
+	if changed:
 		_meter.queue_redraw()
 
 
@@ -186,8 +205,9 @@ func press(index: int, y: float) -> void:
 	touch_index = index
 	if notches > 0:
 		_dir = 1 if y < size.y * 0.5 else -1
-		notch += _dir
-		_repeat_left = REPEAT_DELAY
+		if not direct_hold:
+			notch += _dir
+			_repeat_left = REPEAT_DELAY
 	else:
 		value = maxf(value, hold_start)
 
@@ -198,8 +218,9 @@ func drag(y: float) -> void:
 	var next := 1 if y < size.y * 0.5 else -1
 	if next != _dir:
 		_dir = next
-		notch += _dir
-		_repeat_left = REPEAT_DELAY
+		if not direct_hold:
+			notch += _dir
+			_repeat_left = REPEAT_DELAY
 
 
 func release() -> void:

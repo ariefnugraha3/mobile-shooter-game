@@ -1,0 +1,287 @@
+class_name PatchHud
+extends GameHud
+
+const POPUP_TIME := 1.15
+const STAR := ["....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", ".###.###.", ".#.....#."]
+const GREEN := Color("63d672")
+
+var _score: Label
+var _place: Label
+var _progress: MeterBar
+var _readings: Control
+var _patience_bars: Array[MeterBar] = []
+var _stage_label: Label
+var _gauge := StageGauge.new()
+var _stars: PipRow
+var _worth: Label
+var _hint: Label
+var _popup: Label
+var _popup_left := 0.0
+var _time := 0.0
+var _best: Label
+var _over_title: Label
+var _over_stats: Label
+var _last_score := -1
+var _last_streak := -1
+
+@onready var _game: TinPatch = owner
+@onready var _camera: Camera3D = %Camera3D
+
+
+# live PS1 instrument bar for whichever repair stage is active (bolts / patch sweep / PSI pump)
+class StageGauge extends Control:
+	const BAR_SIZE := Vector2(216.0, 22.0)
+
+	var shop: TireShop
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = BAR_SIZE
+
+	func _draw() -> void:
+		if shop == null or shop.stage == TireShop.Stage.NONE:
+			return
+		var rect := Rect2(Vector2.ZERO, size)
+		draw_rect(rect, UiStyle.BEZEL)
+		var inner := rect.grow(-2.0)
+		draw_rect(inner, UiStyle.RECESS)
+		match shop.stage:
+			TireShop.Stage.BOLTS:
+				var total := maxi(shop.bolts_total, 1)
+				var gap := 4.0
+				var cell_w := floorf((inner.size.x - gap * (total + 1)) / total)
+				for i in total:
+					var done := i < shop.bolts_done
+					var is_next := i == shop.bolts_done
+					var col := UiStyle.KNOB if done else (UiStyle.RED if shop.lock_left > 0.0 else (UiStyle.AMBER if is_next else UiStyle.INK_DIM))
+					var bx := inner.position.x + gap + i * (cell_w + gap)
+					draw_rect(Rect2(bx, inner.position.y + 3.0, cell_w, inner.size.y - 6.0), col)
+			TireShop.Stage.PATCH:
+				# red outer zones, green target band, gold center core, and bouncing white marker
+				draw_rect(inner, UiStyle.RED.darkened(0.35))
+				var gx := inner.position.x + (0.5 - shop.green_half) * inner.size.x
+				var gw := shop.green_half * 2.0 * inner.size.x
+				draw_rect(Rect2(gx, inner.position.y, gw, inner.size.y), GREEN)
+				var ax := inner.position.x + (0.5 - shop.gold_half) * inner.size.x
+				var aw := maxf(shop.gold_half * 2.0 * inner.size.x, 4.0)
+				draw_rect(Rect2(ax, inner.position.y, aw, inner.size.y), UiStyle.AMBER)
+				var cx := inner.position.x + clampf(shop.cursor, 0.0, 1.0) * inner.size.x
+				var needle_col := UiStyle.RED if shop.freeze_left > 0.0 else UiStyle.INK
+				draw_rect(Rect2(roundf(cx) - 3.0, rect.position.y - 1.0, 6.0, rect.size.y + 2.0), UiStyle.BEZEL)
+				draw_rect(Rect2(roundf(cx) - 2.0, rect.position.y, 4.0, rect.size.y), needle_col)
+			TireShop.Stage.PUMP:
+				# dark track, green ideal PSI band, red overpressure band, and live fill bar
+				var z0 := shop.zone_min / TireShop.MAX_PSI
+				var z1 := shop.zone_max / TireShop.MAX_PSI
+				draw_rect(Rect2(inner.position.x + z0 * inner.size.x, inner.position.y, (z1 - z0) * inner.size.x, inner.size.y), GREEN.darkened(0.45))
+				draw_rect(Rect2(inner.position.x + z1 * inner.size.x, inner.position.y, (1.0 - z1) * inner.size.x, inner.size.y), UiStyle.RED.darkened(0.45))
+				var fill_w := clampf(shop.psi_ratio(), 0.0, 1.0) * inner.size.x
+				var in_green := shop.psi >= shop.zone_min and shop.psi <= shop.zone_max + TireShop.OVERPRESSURE_TOL
+				var fill_col := UiStyle.RED if (shop.overpressure_left > 0.0 or shop.psi > shop.zone_max) else (GREEN if in_green else UiStyle.AMBER)
+				if fill_w > 1.0:
+					draw_rect(Rect2(inner.position.x, inner.position.y + 3.0, fill_w, inner.size.y - 6.0), fill_col)
+				# crisp white tick marks delimiting ideal PSI band
+				draw_rect(Rect2(roundf(inner.position.x + z0 * inner.size.x) - 1.0, inner.position.y, 2.0, inner.size.y), UiStyle.INK)
+				draw_rect(Rect2(roundf(inner.position.x + z1 * inner.size.x) - 1.0, inner.position.y, 2.0, inner.size.y), UiStyle.INK)
+
+
+func _ready() -> void:
+	_build_strip()
+	_build_overlay()
+	_game.state_changed.connect(_on_state_changed)
+	_game.pause_changed.connect(func(_paused: bool) -> void: _refresh_panels())
+	_game.announced.connect(func(text: String) -> void: if _game.state == TinPatch.State.PLAYING: _show_banner(text))
+	_game.noted.connect(_pop)
+
+
+func _process(delta: float) -> void:
+	var sc := _game.score()
+	if sc != _last_score:
+		_last_score = sc
+		_score.text = "%06d" % sc
+	set_label(_place, _game.street.place_name())
+	_progress.set_ratio(float(_game.here) / TinPatch.VEHICLES_PER_PLACE)
+
+	var shop := _game.shop
+	_time += 0.0 if _game.paused else delta
+	_stars.show_lit(shop.stars, shop.max_stars)
+	if shop.streak != _last_streak:
+		_last_streak = shop.streak
+		set_label(_worth, "X%s" % String.num(shop.worth(), 1) if shop.streak > 1 else "")
+
+	# floating patience bars above queued vehicles
+	for i in TireShop.SLOTS:
+		var bar := _patience_bars[i]
+		var c := shop.customers[i]
+		bar.visible = c != null
+		if c == null:
+			continue
+		bar.set_ratio(c.patience)
+		var urgent := c.patience < 0.30
+		var blink := urgent and c.kind == Vehicles.Kind.ANGKOT and fmod(_time, 0.36) < 0.18
+		bar.fill = UiStyle.INK if blink else (UiStyle.RED if urgent else (UiStyle.AMBER if c.patience < 0.60 else GREEN))
+		var head := _camera.unproject_position(_game.vehicles.world_head(c))
+		var bw := bar.size.x
+		var px := roundf(clampf(head.x - bw * 0.5, 4.0, _overlay.size.x - bw - 4.0))
+		var py := roundf(clampf(head.y - STRIP_HEIGHT - 10.0, 4.0, _overlay.size.y - 122.0))
+		var next_pos := Vector2(px, py)
+		if bar.position != next_pos:
+			bar.position = next_pos
+
+	var has_stage := shop.stage != TireShop.Stage.NONE and shop.active() != null
+	_gauge.visible = has_stage
+	_stage_label.visible = has_stage
+	if has_stage:
+		_gauge.queue_redraw()
+		var vname: String = Vehicles.SPECS[shop.active().kind].name
+		var stage_txt := ""
+		match shop.stage:
+			TireShop.Stage.BOLTS:
+				stage_txt = "%s  1.BOLTS %d/%d" % [vname, shop.bolts_done, shop.bolts_total]
+			TireShop.Stage.PATCH:
+				stage_txt = "%s  2.PATCH" % vname
+			TireShop.Stage.PUMP:
+				stage_txt = "%s  3.PUMP %d PSI" % [vname, roundi(shop.psi)]
+		set_label(_stage_label, stage_txt)
+
+	var text := _game.advice()
+	_hint.visible = text != "" and _banner.modulate.a < 0.1
+	set_label(_hint, text)
+	_popup_left -= delta
+	_popup.visible = _popup_left > 0.0 and _banner.modulate.a < 0.1
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	var key: Key = event.physical_keycode
+	if _game.state == TinPatch.State.PLAYING:
+		if key == KEY_ESCAPE or key == KEY_P:
+			_console.press_start()
+	elif key == KEY_ENTER or key == KEY_SPACE:
+		_console.press_start()
+
+
+func _build_strip() -> void:
+	var strip := _make_strip()
+	var left := _column(strip)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_place = UiStyle.label("", 2, UiStyle.INK_DIM)
+	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	left.add_child(_place)
+	_progress = MeterBar.new()
+	_progress.custom_minimum_size = Vector2(0, 3)
+	left.add_child(_progress)
+	_score = UiStyle.label("", 2)
+	strip.add_child(_score)
+
+
+func _build_overlay() -> void:
+	_make_overlay()
+	_readings = Control.new()
+	_readings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_readings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_readings)
+
+	for i in TireShop.SLOTS:
+		var bar := MeterBar.new()
+		bar.size = Vector2(48.0, 6.0)
+		bar.custom_minimum_size = Vector2(48.0, 6.0)
+		bar.visible = false
+		_readings.add_child(bar)
+		_patience_bars.append(bar)
+
+	_gauge.shop = _game.shop
+	_readings.add_child(_gauge)
+	GameHud.pin(_gauge, Control.PRESET_CENTER_BOTTOM, 28)
+
+	_stage_label = UiStyle.label("", 2, UiStyle.INK)
+	_low(_stage_label, -68.0)
+	_readings.add_child(_stage_label)
+
+	_stars = PipRow.new(STAR, TireShop.MAX_STARS, {"#": UiStyle.AMBER}, {"#": Color("5a4a34")})
+	_readings.add_child(_stars)
+	GameHud.pin(_stars, Control.PRESET_BOTTOM_LEFT, 6)
+
+	_worth = UiStyle.label("", 2, UiStyle.AMBER)
+	_worth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_low(_worth, -20.0)
+	_worth.offset_right = -8.0
+	_readings.add_child(_worth)
+
+	_hint = UiStyle.label("", 2, UiStyle.AMBER)
+	_low(_hint, -86.0)
+	_readings.add_child(_hint)
+
+	_popup = UiStyle.label("", 2, UiStyle.AMBER)
+	_low(_popup, -106.0)
+	_overlay.add_child(_popup)
+
+	_make_dim()
+	var menu := _add_panel(&"menu")
+	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
+	menu.offset_top = 14.0
+	menu.offset_bottom = -8.0
+	menu.add_theme_constant_override("separation", 7)
+	menu.add_child(UiStyle.label("PATCH", 6, UiStyle.AMBER))
+	menu.add_child(UiStyle.label("BOXX", 4))
+	_best = UiStyle.label("", 2, UiStyle.INK_DIM)
+	menu.add_child(_best)
+	_add_action(menu, "START", _game.start_run)
+	_add_guide_button(menu)
+	var hint := "BOLTS > PATCH > PUMP\nFIX FLATS IN TIME!"
+	if not OS.has_feature("mobile"):
+		hint = "A:WRENCH  SPACE:PATCH\nD:HOLD PUMP TO PSI"
+	menu.add_child(UiStyle.label(hint, 2))
+	_add_spacer(menu)
+	_add_menu_footer(menu)
+
+	var pause := _add_panel(&"pause")
+	pause.add_child(UiStyle.label("PAUSED", 4))
+	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_guide_button(pause)
+	_add_sound_button(pause)
+	_add_eject_button(pause)
+
+	var over := _add_panel(&"over")
+	_over_title = UiStyle.label("", 4, UiStyle.RED)
+	over.add_child(_over_title)
+	_over_stats = UiStyle.label("", 2)
+	over.add_child(_over_stats)
+	_add_action(over, "RESTART", _game.start_run)
+	_add_eject_button(over)
+	_make_banner()
+
+
+func _low(label: Label, up: float) -> void:
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = up
+
+
+func _pop(text: String) -> void:
+	_popup.text = text
+	_popup_left = POPUP_TIME
+
+
+func _on_state_changed(state: TinPatch.State) -> void:
+	match state:
+		TinPatch.State.MENU:
+			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
+		TinPatch.State.OVER:
+			_over_title.text = "NEW BEST" if _game.is_new_best else "SHOP CLOSED"
+			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d TIRES FIXED\nBEST STREAK %d" % [
+				_game.score(), _console.save.best_of(_game.id), _game.shop.fixed, _game.shop.best_streak]
+	_refresh_panels()
+
+
+func _refresh_panels() -> void:
+	var state := _game.state
+	var is_playing := state == TinPatch.State.PLAYING
+	_panels[&"menu"].visible = state == TinPatch.State.MENU
+	_panels[&"over"].visible = state == TinPatch.State.OVER
+	_panels[&"pause"].visible = _game.paused
+	_readings.visible = is_playing
+	_banner.visible = is_playing and not _game.paused
+	_popup.modulate.a = float(is_playing and not _game.paused)
+	_dim.visible = not is_playing or _game.paused
+	_dim.color = Color(0.06, 0.07, 0.09, 0.4 if state == TinPatch.State.MENU else 0.72)

@@ -25,7 +25,10 @@ func _ready() -> void:
 	var start_print: Label = %StartPill.get_node("Print")
 	start_print.add_theme_font_override("font", UiStyle.print_font(0.0, 1))
 	%StartPill.tapped.connect(_console.press_start)
-	_console.pad_changed.connect(func() -> void: _console.pad.paint(skin))
+	_console.pad_changed.connect(func() -> void:
+		_console.pad.paint(skin)
+		if _console.menu_pad != null:
+			_console.menu_pad.paint(skin))
 	_console.cartridge_changed.connect(func(_id: StringName) -> void: _refresh_pill())
 	_console.language_changed.connect(_refresh_pill)
 	_console.quality_changed.connect(_on_quality_changed)
@@ -53,6 +56,8 @@ func apply_skin(index: int) -> void:
 		&"grip": skin.grip, &"gloss": skin.gloss})
 	%DeckShutter.paint(skin)
 	_console.pad.paint(skin)
+	if _console.menu_pad != null:
+		_console.menu_pad.paint(skin)
 	%Brand.add_theme_color_override("font_color", skin.print_mid)
 	var shift := 0.0
 	if skin.grip >= 0.5:

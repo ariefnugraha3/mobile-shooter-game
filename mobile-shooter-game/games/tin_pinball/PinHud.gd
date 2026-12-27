@@ -77,7 +77,7 @@ func _build_overlay() -> void:
 	_overlay.add_child(_readings)
 	_balls = PipRow.new(BALL, TinPinball.BALLS, {"#": UiStyle.INK}, {"#": UiStyle.RECESS})
 	_readings.add_child(_balls)
-	_balls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 7)
+	GameHud.pin(_balls, Control.PRESET_BOTTOM_LEFT, 7)
 	_worth = UiStyle.label("", 2, UiStyle.AMBER)
 	_worth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_low(_worth, -24.0)

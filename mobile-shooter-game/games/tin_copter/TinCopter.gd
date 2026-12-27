@@ -48,6 +48,7 @@ var _has_cleared := false
 var _hurt := 0.0
 var _trauma := 0.0
 var _ease_in_left := 0.0
+var _was_vertical := 0
 var _view := Vector2.ZERO
 var _bot := CopterBot.new()
 
@@ -101,7 +102,14 @@ func _physics_process(delta: float) -> void:
 
 func step(delta: float) -> void:
 	elapsed += delta
-	_run(delta, pad.lean(), pad.power.notch)
+	var v_dir := pad.vertical_input()
+	if v_dir != 0:
+		pad.power.snap_notch(clampi(lift.hover() + v_dir * 3, 0, Airlift.NOTCHES))
+	elif _was_vertical != 0:
+		# releasing UP/DOWN immediately levels out at the current hover notch
+		pad.power.snap_notch(clampi(lift.hover(), 0, Airlift.NOTCHES))
+	_was_vertical = v_dir
+	_run(delta, pad.lean(), pad.power.notch, v_dir)
 
 
 func is_simulating() -> bool:
@@ -175,6 +183,7 @@ func set_paused(value: bool) -> void:
 		return
 	paused = value
 	pad.reset()
+	_was_vertical = 0
 	audio.stop_loops()
 	vfx.set_frozen(value)
 	if not value:
@@ -194,19 +203,20 @@ func _begin() -> void:
 	_hurt = 0.0
 	_trauma = 0.0
 	_ease_in_left = 0.0
+	_was_vertical = 0
 	_bot.reset()
 	lift.reset(0.0)
 	_view = Vector2(lift.x, lift.y)
 
 
-func _run(delta: float, stick: Vector2, lever: int) -> void:
+func _run(delta: float, stick: Vector2, lever: int, direct_dir := 0) -> void:
 	match phase:
 		Phase.LAYING:
 			if water.is_laid():
 				phase = Phase.FLYING
 		Phase.FLYING:
 			var before := lift.fuel
-			lift.step(delta, stick, lever)
+			lift.step(delta, stick, lever, direct_dir)
 			if state == State.PLAYING:
 				audio.sustain(&"engine", 1.5 + lift.notch * 0.07, 0.8)
 				if lift.fuel < LOW and ceili(lift.fuel) != ceili(before):
@@ -277,7 +287,8 @@ func _fall() -> void:
 
 
 func _move_world(delta: float) -> void:
-	_view = _view.lerp(Vector2(lift.x, lift.y), 1.0 - exp(-delta * 8.0))
+	_view.x = lerpf(_view.x, lift.x, 1.0 - exp(-delta * 10.0))
+	_view.y = lift.y
 	water.step(delta, lift.s, _view.x * FOLLOW_X, lift.wind)
 	water.show_town(lift.town)
 	_copter.show_flight(lift, delta, lift.is_wanted())

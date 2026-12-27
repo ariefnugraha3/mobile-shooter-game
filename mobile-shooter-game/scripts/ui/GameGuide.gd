@@ -122,15 +122,27 @@ func set_page(index: int) -> void:
 	_render()
 
 
+func step_page(dir: int) -> void:
+	if _pages.size() <= 1:
+		return
+	set_page(posmod(_page + dir, _pages.size()))
+
+
+func confirm() -> void:
+	if not visible:
+		return
+	_on_right()
+
+
 func _input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	match (event as InputEventKey).physical_keycode:
 		KEY_ESCAPE, KEY_BACKSPACE:
 			close()
-		KEY_LEFT, KEY_A:
+		KEY_LEFT, KEY_A, KEY_UP, KEY_W:
 			set_page(_page - 1)
-		KEY_RIGHT, KEY_D:
+		KEY_RIGHT, KEY_D, KEY_DOWN, KEY_S:
 			set_page(_page + 1)
 		KEY_ENTER, KEY_SPACE:
 			if _page < _pages.size() - 1:
@@ -166,6 +178,7 @@ func _render() -> void:
 	_bot_body.text = data.bot_body
 	_left_btn.text = Loc.t(&"guide_close") if _page == 0 else Loc.t(&"guide_prev")
 	_right_btn.text = Loc.t(&"guide_next") if _page < _pages.size() - 1 else Loc.t(&"guide_done")
+	UiStyle.set_focused(_right_btn, true)
 	Loc.current = prev_lang
 
 

@@ -13,6 +13,9 @@ var _banner: Label
 var _banner_tween: Tween
 var _sound_buttons: Array[TapButton] = []
 var _diff_label: Label
+var _active_menu: StringName = &""
+var _menu_buttons: Array[TapButton] = []
+var _menu_index := 0
 
 @onready var _console: Console = (owner as Cartridge).console
 @onready var _hud: Control = %Hud
@@ -26,6 +29,28 @@ static func set_label(label: Label, text: String) -> void:
 static func set_label_color(label: Label, color: Color) -> void:
 	if not label.has_theme_color_override("font_color") or label.get_theme_color("font_color") != color:
 		label.add_theme_color_override("font_color", color)
+
+
+# pins a control to a corner or edge with matching grow directions and exact minimum-size offsets
+static func pin(control: Control, preset: Control.LayoutPreset, margin := 0.0) -> void:
+	var sz := control.get_combined_minimum_size()
+	if sz.x > 0.0 or sz.y > 0.0:
+		control.size = sz
+	control.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_KEEP_SIZE, int(margin))
+	match preset:
+		Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_RIGHT:
+			control.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		Control.PRESET_CENTER_TOP, Control.PRESET_CENTER_BOTTOM, Control.PRESET_CENTER:
+			control.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_:
+			control.grow_horizontal = Control.GROW_DIRECTION_END
+	match preset:
+		Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_BOTTOM, Control.PRESET_BOTTOM_WIDE:
+			control.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		Control.PRESET_CENTER_LEFT, Control.PRESET_CENTER_RIGHT, Control.PRESET_CENTER:
+			control.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_:
+			control.grow_vertical = Control.GROW_DIRECTION_END
 
 
 func _make_strip() -> HBoxContainer:
@@ -63,6 +88,8 @@ func _make_overlay() -> void:
 	_overlay.offset_top = STRIP_HEIGHT
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_overlay)
+	if _console != null:
+		_console.register_hud(self)
 
 
 # darkens the game behind the panels, which come after it
@@ -100,12 +127,112 @@ func _add_panel(id: StringName) -> VBoxContainer:
 	panel.visible = false
 	_overlay.add_child(panel)
 	_panels[id] = panel
+	if id != &"shelf" and id != &"sync":
+		panel.visibility_changed.connect(_on_panel_visibility_changed.bind(id))
 	if id == &"pause":
 		_diff_label = UiStyle.label("", 2, UiStyle.AMBER)
 		panel.add_child(_diff_label)
 		panel.visibility_changed.connect(_refresh_difficulty)
 		_refresh_difficulty()
 	return panel
+
+
+func has_active_menu() -> bool:
+	return _active_menu != &""
+
+
+func active_menu() -> StringName:
+	return _active_menu
+
+
+func menu_index() -> int:
+	return _menu_index
+
+
+func menu_buttons() -> Array[TapButton]:
+	return _menu_buttons
+
+
+func menu_step(dir: int) -> void:
+	if _active_menu == &"":
+		return
+	_refresh_menu_buttons()
+	if _menu_buttons.is_empty():
+		return
+	_menu_index = posmod(_menu_index + dir, _menu_buttons.size())
+	if _console != null:
+		_console.audio.play(&"move")
+	_refresh_menu_focus()
+
+
+func menu_confirm() -> void:
+	if _active_menu == &"":
+		return
+	_refresh_menu_buttons()
+	if _menu_buttons.is_empty():
+		return
+	_menu_index = clampi(_menu_index, 0, _menu_buttons.size() - 1)
+	_menu_buttons[_menu_index].tapped.emit()
+
+
+func menu_cancel() -> void:
+	match _active_menu:
+		&"pause":
+			if owner != null and owner.has_method(&"set_paused"):
+				owner.call(&"set_paused", false)
+		&"menu", &"over":
+			if _console != null:
+				_console.eject()
+		&"draft":
+			pass
+
+
+func _on_panel_visibility_changed(_id: StringName) -> void:
+	var next := _find_active_menu()
+	if next != _active_menu:
+		for btn in _menu_buttons:
+			if is_instance_valid(btn):
+				UiStyle.set_focused(btn, false)
+		_active_menu = next
+		_menu_index = 0
+	_refresh_menu_buttons()
+	_refresh_menu_focus()
+	if _console != null:
+		_console.sync_menu_pad()
+
+
+func _find_active_menu() -> StringName:
+	for id: StringName in [&"pause", &"draft", &"over", &"menu"]:
+		if _panels.has(id) and (_panels[id] as Control).visible:
+			return id
+	for id: StringName in _panels:
+		if id != &"shelf" and id != &"sync" and (_panels[id] as Control).visible:
+			return id
+	return &""
+
+
+func _refresh_menu_buttons() -> void:
+	_menu_buttons.clear()
+	if _active_menu == &"" or not _panels.has(_active_menu):
+		return
+	_collect_buttons(_panels[_active_menu], _menu_buttons)
+	if not _menu_buttons.is_empty():
+		_menu_index = clampi(_menu_index, 0, _menu_buttons.size() - 1)
+
+
+func _collect_buttons(node: Node, out: Array[TapButton]) -> void:
+	for child in node.get_children():
+		if child is TapButton:
+			var btn := child as TapButton
+			if btn.visible and not btn.disabled:
+				out.append(btn)
+		elif child is Control and (child as Control).visible:
+			_collect_buttons(child, out)
+
+
+func _refresh_menu_focus() -> void:
+	for i in _menu_buttons.size():
+		UiStyle.set_focused(_menu_buttons[i], i == _menu_index)
 
 
 # pushes what follows to the lower edge

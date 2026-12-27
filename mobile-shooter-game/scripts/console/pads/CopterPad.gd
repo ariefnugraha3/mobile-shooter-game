@@ -7,13 +7,12 @@ var power := NotchLever.new(Airlift.NOTCHES, 152.0)
 var stick := TouchStick.new("LEAN")
 
 var _caption := ControlPad.print_label("POWER")
-var _was_up := false
-var _was_down := false
 
 
 func _init() -> void:
 	super()
 	power.gear = 1.5
+	power.direct_hold = true
 	stick.side = 1
 	stick.anchor_left = 0.5
 	stick.anchor_right = 1.0
@@ -30,13 +29,12 @@ func _init() -> void:
 func _process(_delta: float) -> void:
 	var up := Input.is_physical_key_pressed(KEY_W)
 	var down := Input.is_physical_key_pressed(KEY_S)
-	if up and not _was_up:
-		power.notch += 1
-	if down and not _was_down:
-		power.notch -= 1
 	power.set_key_state(int(up) - int(down))
-	_was_up = up
-	_was_down = down
+
+
+# +1 while holding UP/W, -1 while holding DOWN/S, 0 when released
+func vertical_input() -> int:
+	return power.active_dir()
 
 
 func paint(skin: Dictionary) -> void:

@@ -115,6 +115,8 @@ func step(delta: float) -> void:
 		for i in range(pool.active.size() - 1, -1, -1):
 			var node := pool.active[i]
 			if not node.step(delta):
+				if node == commander:
+					_clear_commander(node as EnemyAI)
 				pool.release(node)
 	if player.hp <= 0:
 		_end_run()
@@ -226,6 +228,8 @@ func set_paused(value: bool) -> void:
 func spawn_enemy(kind: MeshFactory.Kind, at: Vector3, hp: int) -> EnemyAI:
 	var enemy := _enemies.acquire() as EnemyAI
 	if enemy != null:
+		if enemy == commander:
+			_clear_commander(enemy)
 		enemy.activate(kind, at, hp)
 		if kind == MeshFactory.Kind.COMMANDER:
 			commander = enemy
@@ -241,6 +245,8 @@ func fire_enemy_bullet(from: Vector3, direction: Vector3, speed: float) -> void:
 
 
 func on_enemy_killed(enemy: EnemyAI) -> void:
+	if enemy == commander:
+		_clear_commander(enemy)
 	kills += 1
 	_wave_kills += 1
 	kill_score += enemy.score
@@ -262,6 +268,16 @@ func on_player_hurt() -> void:
 	_trauma = minf(_trauma + 0.65, 1.0)
 	audio.play(&"hurt")
 	player_hurt.emit()
+
+
+func _clear_commander(enemy: EnemyAI) -> void:
+	if enemy != commander:
+		return
+	commander = null
+	for other: EnemyAI in _enemies.active:
+		if other != enemy and other.alive and other.kind == MeshFactory.Kind.COMMANDER:
+			commander = other
+			break
 
 
 func _begin_wave(number: int) -> void:

@@ -9,6 +9,7 @@ signal let_go
 signal grasped(is_too_early: bool)
 signal hooped
 signal fell
+signal slipped
 signal landed
 signal back_up
 signal silent
@@ -36,14 +37,20 @@ const CLOSE := 0.9
 const TURN_TIME := 0.62
 
 const CHEER_START := 0.8
-const DRAIN := 0.012
-const DRAIN_MORE := 0.00025
+const DRAIN := 0.018
+const DRAIN_MORE := 0.0003
 const CATCH_CHEER := 0.16
 const TURN_CHEER := 0.035
 const CLEAN_CHEER := 0.05
 const HOOP_CHEER := 0.05
-const FALL_COST := 0.12
+const FALL_COST := 0.24
 const CLIMB_TIME := 1.5
+const MAX_LIVES := 3
+const RECOVER_STREAK := 8
+# max seconds allowed on one bar before the monkey loses its grip
+const HANG_TIME := 6.0
+const HANG_MIN := 3.2
+const HANG_TIGHTEN := 0.04
 
 const GAP_FROM := 4.8
 const GAP_TO := 5.85
@@ -95,6 +102,11 @@ var time := 0.0
 var cheer := CHEER_START
 var catches := 0
 var streak := 0
+var lives := MAX_LIVES
+var max_lives := MAX_LIVES
+var hang_left := HANG_TIME
+var hang_limit := HANG_TIME
+var out_of_lives := false
 var is_over := false
 # seconds the hands stay closed, and whether they are still down
 var closing := 0.0
@@ -115,13 +127,15 @@ var _catching := false
 
 func apply_difficulty(level: Difficulty.Level) -> void:
 	cheer_start = float(Difficulty.pick(level, 0.9, CHEER_START, 0.7))
-	drain_base = float(Difficulty.pick(level, 0.008, DRAIN, 0.018))
-	drain_more = float(Difficulty.pick(level, 0.00015, DRAIN_MORE, 0.00045))
+	drain_base = float(Difficulty.pick(level, 0.012, DRAIN, 0.026))
+	drain_more = float(Difficulty.pick(level, 0.00018, DRAIN_MORE, 0.00048))
 	catch_cheer = float(Difficulty.pick(level, 0.2, CATCH_CHEER, 0.12))
-	fall_cost = float(Difficulty.pick(level, 0.08, FALL_COST, 0.18))
+	fall_cost = float(Difficulty.pick(level, 0.18, FALL_COST, 0.32))
 	reach = float(Difficulty.pick(level, 1.65, REACH, 1.1))
 	close_time = float(Difficulty.pick(level, 1.15, CLOSE, 0.65))
 	sway_scale = float(Difficulty.pick(level, 0.55, 1.0, 1.35))
+	max_lives = int(Difficulty.pick(level, 4, MAX_LIVES, 2))
+	hang_limit = float(Difficulty.pick(level, 7.5, HANG_TIME, 4.5))
 
 
 func reset() -> void:
@@ -133,6 +147,9 @@ func reset() -> void:
 	cheer = cheer_start
 	catches = 0
 	streak = 0
+	lives = max_lives
+	hang_left = hang_limit_now()
+	out_of_lives = false
 	is_over = false
 	is_held = false
 	closing = 0.0
@@ -160,8 +177,13 @@ func step(delta: float, holds: bool) -> void:
 	match mode:
 		Mode.HANG:
 			_swing(rigs[on], delta)
-			if is_new and not is_over:
-				_let_go()
+			if not is_over:
+				if is_new:
+					_let_go()
+				else:
+					hang_left = maxf(hang_left - delta, 0.0)
+					if hang_left <= 0.0:
+						_trigger_fall(true)
 		Mode.FLY:
 			if is_new:
 				_catching = true
@@ -210,6 +232,14 @@ func meeting() -> Vector2:
 
 func drain() -> float:
 	return drain_base + catches * drain_more
+
+
+func hang_limit_now() -> float:
+	return maxf(hang_limit - catches * HANG_TIGHTEN, HANG_MIN)
+
+
+func hang_ratio() -> float:
+	return clampf(hang_left / maxf(hang_limit_now(), 0.1), 0.0, 1.0)
 
 
 func times() -> int:
@@ -282,11 +312,27 @@ func _fly(delta: float, is_new: bool) -> void:
 	if is_new:
 		grasped.emit(true)
 	if at.y < NET + 2.2 and velocity.y < 0.0:
-		mode = Mode.FALL
-		_fall_left = CLIMB_TIME
-		streak = 0
-		_please(-fall_cost)
-		fell.emit()
+		_trigger_fall(false)
+
+
+func _trigger_fall(from_timeout: bool) -> void:
+	mode = Mode.FALL
+	_fall_left = CLIMB_TIME
+	closing = 0.0
+	_catching = false
+	if from_timeout:
+		velocity = Vector2(velocity.x * 0.25, -1.5)
+	streak = 0
+	lives = maxi(lives - 1, 0)
+	_please(-fall_cost)
+	if from_timeout:
+		slipped.emit()
+	fell.emit()
+	if not is_over and (lives <= 0 or cheer <= 0.0):
+		out_of_lives = lives <= 0
+		cheer = maxf(cheer, 0.0)
+		is_over = true
+		silent.emit()
 
 
 func _catch(i: int, is_clean: bool) -> void:
@@ -300,6 +346,9 @@ func _catch(i: int, is_clean: bool) -> void:
 	if i > on:
 		catches += 1
 		streak += 1
+		if streak % RECOVER_STREAK == 0 and lives < max_lives:
+			lives += 1
+		hang_left = hang_limit_now()
 		var gain := catch_cheer + TURN_CHEER * turns + (CLEAN_CHEER if is_clean else 0.0)
 		_please(gain)
 		on = i
@@ -308,6 +357,8 @@ func _catch(i: int, is_clean: bool) -> void:
 		caught.emit(one, turns, is_clean)
 	else:
 		on = i
+		# grabbing back onto the same bar never refills the full jump timer
+		hang_left = minf(hang_left + 1.0, hang_limit_now())
 		grasped.emit(false)
 
 
@@ -327,6 +378,7 @@ func _drop(delta: float) -> void:
 		one.angle = -0.6
 		one.speed = 0.0
 		mode = Mode.HANG
+		hang_left = hang_limit_now()
 		at = one.bar(time)
 		closing = 0.0
 		_catching = false
@@ -334,7 +386,7 @@ func _drop(delta: float) -> void:
 
 
 func _please(by: float) -> void:
-	cheer = minf(cheer + by, 1.0)
+	cheer = clampf(cheer + by, 0.0, 1.0)
 
 
 func _quieten(delta: float) -> void:

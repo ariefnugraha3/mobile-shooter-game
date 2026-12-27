@@ -241,11 +241,11 @@ func _build_overlay() -> void:
 
 	_hats = HatRow.new()
 	_readings.add_child(_hats)
-	_hats.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_hats, Control.PRESET_TOP_RIGHT, 6)
 	_calm = MeterBar.new()
 	_calm.custom_minimum_size = Vector2(_hats.custom_minimum_size.x, 5)
 	_readings.add_child(_calm)
-	_calm.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_calm, Control.PRESET_TOP_RIGHT, 6)
 	_calm.offset_top += 25.0
 	_calm.offset_bottom += 25.0
 

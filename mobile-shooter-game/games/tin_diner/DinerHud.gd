@@ -113,7 +113,7 @@ func _build_overlay() -> void:
 
 	_stars = PipRow.new(STAR, TinDiner.STARS, {"#": UiStyle.AMBER}, {"#": Color("5a4a34")})
 	_readings.add_child(_stars)
-	_stars.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_stars, Control.PRESET_BOTTOM_LEFT, 6)
 	_worth = UiStyle.label("", 2, UiStyle.AMBER)
 	_worth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_readings.add_child(_worth)

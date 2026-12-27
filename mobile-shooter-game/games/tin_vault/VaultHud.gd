@@ -97,12 +97,11 @@ func _build_overlay() -> void:
 	_overlay.add_child(_readings)
 	_readings.add_child(_glow)
 	_readings.add_child(_gauge)
-	_gauge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
-	_gauge.offset_top = 6.0
+	GameHud.pin(_gauge, Control.PRESET_CENTER_TOP, 6)
 
 	_key = PipRow.new(KEY, 1, {"#": UiStyle.AMBER}, {"#": UiStyle.RED})
 	_readings.add_child(_key)
-	_key.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_key, Control.PRESET_BOTTOM_LEFT, 6)
 	_readings.add_child(_spring)
 	_spring.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_spring.offset_left = 32.0

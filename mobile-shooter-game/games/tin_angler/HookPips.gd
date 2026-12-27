@@ -27,10 +27,11 @@ func _init() -> void:
 
 
 func _draw() -> void:
+	var left := maxf(size.x - (STEP * total - 4), 0.0)
 	for i in total:
 		for y in HOOK.size():
 			for x in 5:
 				if HOOK[y][x] == "#":
-					var at := Vector2(i * STEP + x * CELL, y * CELL)
+					var at := Vector2(left + i * STEP + x * CELL, y * CELL)
 					draw_rect(Rect2(at + Vector2.ONE, Vector2.ONE * CELL), UiStyle.BEZEL)
 					draw_rect(Rect2(at, Vector2.ONE * CELL), UiStyle.INK if i < count else UiStyle.KNOB)

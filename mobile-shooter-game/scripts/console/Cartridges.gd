@@ -131,6 +131,12 @@ const GAMES: Array[Dictionary] = [
 		"pad": preload("res://scripts/console/pads/RocketPad.gd"),
 		"emblem": preload("res://games/tin_rocket/Emblem.gd"),
 	},
+	{
+		"id": &"tin_patch", "title": "PATCH BOXX", "controls": "WRENCH, PRESS + PUMP", "color": Color("c45b2c"), "is_special": true,
+		"scene": "res://games/tin_patch/TinPatch.tscn",
+		"pad": preload("res://scripts/console/pads/TirePad.gd"),
+		"emblem": preload("res://games/tin_patch/Emblem.gd"),
+	},
 ]
 
 

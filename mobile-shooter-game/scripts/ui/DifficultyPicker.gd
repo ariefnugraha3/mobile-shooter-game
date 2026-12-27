@@ -110,7 +110,7 @@ func confirm() -> void:
 func move(step: int) -> void:
 	if not visible:
 		return
-	var next := Difficulty.clamp_level(clampi(int(_selected) + step, 0, Difficulty.ALL.size() - 1))
+	var next := Difficulty.clamp_level(posmod(int(_selected) + step, Difficulty.ALL.size()))
 	if next == _selected:
 		return
 	_selected = next

@@ -5,6 +5,7 @@ extends Node
 # cartridge at a time. the shelf where games are picked is a cartridge too
 
 signal pad_changed
+signal menu_pad_changed(active: bool)
 signal cartridge_changed(id: StringName)
 signal language_changed
 signal quality_changed(preset: GraphicsQuality.Preset)
@@ -17,6 +18,7 @@ const CONFIRM_LAYER := 25
 var save: SaveData
 var cartridge: Cartridge
 var pad: ControlPad
+var menu_pad: MenuPad
 var is_swapping := false
 var shop := Shop.new()
 var breaks := AdBreaks.new()
@@ -28,6 +30,14 @@ var _guide: GameGuide
 var _picker: DifficultyPicker
 var _exit_dialog: ExitDialog
 var _pending_start: Callable
+var _game_bay: Control
+var _menu_bay: Control
+var _active_hud: GameHud
+var _menu_pad_active := false
+var _menu_pad_visual := false
+var _menu_sync_queued := false
+var _bay_tween: Tween
+var _bay_part_tweens: Array[Tween] = []
 # reference-counted hold reasons so overlapping modals/ads never release hold prematurely
 var _hold_reasons: Dictionary = {}
 var _is_held: bool:
@@ -78,8 +88,32 @@ func _ready() -> void:
 	_modal_layer.add_child(_offer)
 	_confirm_layer.add_child(_exit_dialog)
 
+	_game_bay = Control.new()
+	_game_bay.name = &"GameBay"
+	_game_bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_game_bay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_deck.add_child(_game_bay)
+	_deck.move_child(_game_bay, 0)
+
+	_menu_bay = Control.new()
+	_menu_bay.name = &"MenuBay"
+	_menu_bay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_bay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_menu_bay.visible = false
+	_deck.add_child(_menu_bay)
+	_deck.move_child(_menu_bay, 1)
+
+	menu_pad = MenuPad.new()
+	menu_pad.pills.assign([%StartPill])
+	menu_pad.set_process_input(false)
+	menu_pad.stepped.connect(_on_menu_step)
+	menu_pad.ok.tapped.connect(_on_menu_ok)
+	menu_pad.cancel.tapped.connect(_on_menu_cancel)
+	_menu_bay.add_child(menu_pad)
+
 	apply_quality(save.quality, false)
 	_plug_in(Cartridges.HOME)
+	_apply_menu_pad_immediate(false)
 
 
 func _exit_tree() -> void:
@@ -107,6 +141,58 @@ func _notification(what: int) -> void:
 
 func is_held() -> bool:
 	return _is_held
+
+
+func is_menu_pad_active() -> bool:
+	return _menu_pad_active
+
+
+func register_hud(hud: GameHud) -> void:
+	_active_hud = hud
+
+
+func sync_menu_pad() -> void:
+	if is_swapping or menu_pad == null:
+		return
+	var want := _wants_menu_pad()
+	var was_active := _menu_pad_active
+	_menu_pad_active = want
+	var bay_animating := _bay_tween != null and _bay_tween.is_running()
+	# disable outgoing pad immediately; newly entered MenuPad waits until its rise animation seats
+	menu_pad.set_process_input(want and was_active and _menu_pad_visual and not bay_animating)
+	if pad != null:
+		pad.set_process_input(not want and not _is_held)
+	_sync_speakers_for(want)
+	if not _menu_sync_queued:
+		_menu_sync_queued = true
+		call_deferred(&"_flush_menu_pad")
+
+
+func _input(event: InputEvent) -> void:
+	if is_swapping or _hold_reasons.has(&"ad") or not (event is InputEventKey):
+		return
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+	# ExitDialog, GameGuide and DifficultyPicker handle their own keys on SubViewport first
+	if _exit_dialog.visible or _guide.visible or _picker.visible:
+		return
+	if not _offer.visible and (cartridge == null or cartridge.id == Cartridges.HOME
+			or _active_hud == null or not is_instance_valid(_active_hud) or not _active_hud.has_active_menu()):
+		return
+	match key_event.physical_keycode:
+		KEY_UP, KEY_W:
+			_on_menu_step(-1)
+			get_viewport().set_input_as_handled()
+		KEY_DOWN, KEY_S:
+			_on_menu_step(1)
+			get_viewport().set_input_as_handled()
+		KEY_ENTER, KEY_SPACE:
+			_on_menu_ok()
+			get_viewport().set_input_as_handled()
+		KEY_ESCAPE, KEY_BACKSPACE:
+			_on_menu_cancel()
+			get_viewport().set_input_as_handled()
 
 
 func press_start() -> void:
@@ -148,6 +234,7 @@ func begin_with_difficulty(action: Callable) -> void:
 	_pending_start = action
 	_push_hold(&"picker")
 	_picker.open(cartridge.id, save.difficulty_of(cartridge.id))
+	sync_menu_pad()
 
 
 func may_play(id: StringName) -> bool:
@@ -158,6 +245,7 @@ func show_offer() -> void:
 	if not is_swapping and not _is_held and not shop.is_owned:
 		_push_hold(&"offer")
 		_offer.open()
+		sync_menu_pad()
 
 
 func show_guide(game_id := cartridge.id) -> void:
@@ -165,6 +253,7 @@ func show_guide(game_id := cartridge.id) -> void:
 		audio.play(&"move")
 		_push_hold(&"guide")
 		_guide.open(game_id)
+		sync_menu_pad()
 
 
 func confirm_exit() -> void:
@@ -173,6 +262,7 @@ func confirm_exit() -> void:
 	audio.play(&"move")
 	_push_hold(&"exit")
 	_exit_dialog.open(Loc.current)
+	sync_menu_pad()
 
 
 # one step back: ignore during swap -> close topmost modal -> cartridge back -> exit confirm / eject
@@ -223,24 +313,30 @@ func insert(id: StringName) -> void:
 	audio.stop_loops()
 	audio.play(&"insert")
 	cartridge.process_mode = Node.PROCESS_MODE_DISABLED
+	_kill_bay_tweens()
 	_deck.clip_contents = true
-	pad.leave()
+	var leaving_pad: ControlPad = menu_pad if _menu_pad_active else pad
+	leaving_pad.leave()
 	_fade(0.0, 1.0)
 	await _shutter.close(audio)
 	_shutter.shift(audio)
 	_plug_in(id)
-	pad.prepare_enter()
+	var show_menu := _wants_menu_pad()
+	_apply_menu_pad_immediate(show_menu)
+	var entering_pad: ControlPad = menu_pad if show_menu else pad
+	entering_pad.prepare_enter()
 	await _warm_up()
 	await get_tree().create_timer(0.05).timeout
 	_fade(1.0, 0.0)
 	_shutter.open(audio)
 	await get_tree().create_timer(0.03).timeout
-	await pad.enter()
+	await entering_pad.enter()
 	if _shutter.visible:
 		await _shutter.opened
 	audio.play(&"latch", 0.96)
 	_deck.clip_contents = false
 	is_swapping = false
+	sync_menu_pad()
 
 
 func toggle_mute() -> void:
@@ -257,6 +353,8 @@ func set_language(code: StringName) -> void:
 	save.write()
 	if pad != null:
 		pad.relabel()
+	if menu_pad != null:
+		menu_pad.relabel()
 	language_changed.emit()
 
 
@@ -302,6 +400,7 @@ static func tick_rate(refresh_rate: float) -> int:
 
 
 func _plug_in(id: StringName) -> void:
+	_active_hud = null
 	for old: Node in [cartridge, pad]:
 		if old != null:
 			old.get_parent().remove_child(old)
@@ -310,8 +409,7 @@ func _plug_in(id: StringName) -> void:
 	var info := Cartridges.find(id)
 	pad = info.pad.new()
 	pad.pills.assign([%StartPill])
-	_deck.add_child(pad)
-	_deck.move_child(pad, 0)
+	_game_bay.add_child(pad)
 	pad.corners_changed.connect(_sync_speakers)
 	_sync_speakers()
 	pad_changed.emit()
@@ -325,10 +423,214 @@ func _plug_in(id: StringName) -> void:
 
 
 func _sync_speakers() -> void:
-	if pad == null:
+	_sync_speakers_for(_menu_pad_active)
+
+
+func _sync_speakers_for(show_menu: bool) -> void:
+	var active_pad: ControlPad = menu_pad if show_menu else pad
+	if active_pad == null:
 		return
-	(_deck.get_node(^"SpeakerL") as Control).visible = not pad.takes_corner
-	(_deck.get_node(^"SpeakerR") as Control).visible = not pad.takes_right_corner
+	(_deck.get_node(^"SpeakerL") as Control).visible = not active_pad.takes_corner
+	(_deck.get_node(^"SpeakerR") as Control).visible = not active_pad.takes_right_corner
+
+
+func _wants_menu_pad() -> bool:
+	if _hold_reasons.has(&"ad"):
+		return false
+	if _exit_dialog.visible or _offer.visible or _guide.visible or _picker.visible:
+		return true
+	if cartridge == null or cartridge.id == Cartridges.HOME:
+		return false
+	return _active_hud != null and is_instance_valid(_active_hud) and _active_hud.has_active_menu()
+
+
+func _flush_menu_pad() -> void:
+	_menu_sync_queued = false
+	if is_swapping or menu_pad == null:
+		return
+	var want := _wants_menu_pad()
+	_menu_pad_active = want
+	var bay_animating := _bay_tween != null and _bay_tween.is_running()
+	if pad != null:
+		pad.set_process_input(not want and not _is_held)
+	_sync_speakers_for(want)
+	if want == _menu_pad_visual:
+		menu_pad.set_process_input(want and not bay_animating)
+		return
+	_animate_menu_pad(want)
+
+
+func _apply_menu_pad_immediate(show_menu: bool) -> void:
+	_kill_bay_tweens()
+	var changed := _menu_pad_active != show_menu or _menu_pad_visual != show_menu
+	_menu_pad_active = show_menu
+	_menu_pad_visual = show_menu
+	_game_bay.position = Vector2.ZERO
+	_game_bay.modulate = Color.WHITE
+	_game_bay.visible = not show_menu
+	_menu_bay.position = Vector2.ZERO
+	_menu_bay.modulate = Color.WHITE
+	_menu_bay.visible = show_menu
+	menu_pad.position = Vector2.ZERO
+	menu_pad.modulate = Color.WHITE
+	for part in menu_pad.parts:
+		part.scale = Vector2.ONE
+	menu_pad.reset()
+	menu_pad.set_process_input(show_menu)
+	if pad != null:
+		pad.position = Vector2.ZERO
+		pad.modulate = Color.WHITE
+		for part in pad.parts:
+			part.scale = Vector2.ONE
+		pad.reset()
+		pad.set_process_input(not show_menu and not _is_held)
+	_sync_speakers_for(show_menu)
+	if changed:
+		menu_pad_changed.emit(show_menu)
+
+
+func _animate_menu_pad(show_menu: bool) -> void:
+	_kill_bay_tweens()
+	_menu_pad_active = show_menu
+	_menu_pad_visual = show_menu
+	_deck.clip_contents = true
+	menu_pad_changed.emit(show_menu)
+	if show_menu:
+		if pad != null:
+			pad.reset()
+		menu_pad.reset()
+		menu_pad.set_process_input(false)
+		audio.play(&"latch", 1.15)
+		_menu_bay.visible = true
+		_menu_bay.position = Vector2(0.0, 20.0)
+		_menu_bay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		for part in menu_pad.parts:
+			if part.size != Vector2.ZERO:
+				part.pivot_offset = part.size * 0.5
+			part.scale = Vector2(0.74, 0.74)
+
+		_bay_tween = create_tween()
+		_bay_tween.tween_property(_game_bay, "position:y", 22.0, 0.10) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_bay_tween.parallel().tween_property(_game_bay, "modulate", Color(0.52, 0.52, 0.56, 0.0), 0.09)
+		_bay_tween.tween_callback(func() -> void:
+			_game_bay.visible = false
+			_game_bay.position = Vector2.ZERO
+			_game_bay.modulate = Color.WHITE)
+		_bay_tween.tween_property(_menu_bay, "position:y", -2.0, 0.13) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_bay_tween.parallel().tween_property(_menu_bay, "modulate:a", 1.0, 0.10)
+		_bay_tween.tween_property(_menu_bay, "position:y", 0.0, 0.05) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_bay_tween.tween_callback(func() -> void:
+			_menu_bay.position = Vector2.ZERO
+			_menu_bay.modulate = Color.WHITE
+			if not is_swapping:
+				_deck.clip_contents = false
+				menu_pad.set_process_input(_menu_pad_active and _wants_menu_pad()))
+
+		for i in menu_pad.parts.size():
+			var part := menu_pad.parts[i]
+			var pt := create_tween()
+			pt.tween_interval(0.08 + i * 0.025)
+			pt.tween_property(part, "scale", Vector2(1.05, 1.05), 0.11) \
+					.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			pt.tween_property(part, "scale", Vector2.ONE, 0.05) \
+					.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_bay_part_tweens.append(pt)
+	else:
+		menu_pad.reset()
+		if pad != null:
+			pad.reset()
+		audio.play(&"latch", 0.92)
+		_game_bay.visible = true
+		_game_bay.position = Vector2(0.0, 18.0)
+		_game_bay.modulate = Color(0.55, 0.55, 0.60, 0.0)
+
+		for part in menu_pad.parts:
+			if part.size != Vector2.ZERO:
+				part.pivot_offset = part.size * 0.5
+			var pt := create_tween()
+			pt.tween_property(part, "scale", Vector2(0.74, 0.74), 0.09) \
+					.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			_bay_part_tweens.append(pt)
+
+		_bay_tween = create_tween()
+		_bay_tween.tween_property(_menu_bay, "position:y", 22.0, 0.09) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_bay_tween.parallel().tween_property(_menu_bay, "modulate:a", 0.0, 0.08)
+		_bay_tween.tween_callback(func() -> void:
+			_menu_bay.visible = false
+			_menu_bay.position = Vector2.ZERO
+			_menu_bay.modulate = Color.WHITE
+			for part in menu_pad.parts:
+				part.scale = Vector2.ONE)
+		_bay_tween.tween_property(_game_bay, "position:y", -2.0, 0.13) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_bay_tween.parallel().tween_property(_game_bay, "modulate", Color.WHITE, 0.11)
+		_bay_tween.tween_property(_game_bay, "position:y", 0.0, 0.05) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_bay_tween.tween_callback(func() -> void:
+			_game_bay.position = Vector2.ZERO
+			_game_bay.modulate = Color.WHITE
+			if not is_swapping:
+				_deck.clip_contents = false)
+
+
+func _kill_bay_tweens() -> void:
+	if _bay_tween:
+		_bay_tween.kill()
+		_bay_tween = null
+	for pt in _bay_part_tweens:
+		if pt:
+			pt.kill()
+	_bay_part_tweens.clear()
+
+
+func _on_menu_step(dir: int) -> void:
+	if is_swapping or _hold_reasons.has(&"ad"):
+		return
+	if _exit_dialog.visible:
+		_exit_dialog.move(dir)
+	elif _offer.visible:
+		_offer.move(dir)
+		audio.play(&"move")
+	elif _guide.visible:
+		_guide.step_page(dir)
+	elif _picker.visible:
+		_picker.move(dir)
+	elif _active_hud != null and is_instance_valid(_active_hud) and _active_hud.has_active_menu():
+		_active_hud.menu_step(dir)
+
+
+func _on_menu_ok() -> void:
+	if is_swapping or _hold_reasons.has(&"ad"):
+		return
+	if _exit_dialog.visible:
+		_exit_dialog.activate()
+	elif _offer.visible:
+		_offer.confirm()
+	elif _guide.visible:
+		_guide.confirm()
+	elif _picker.visible:
+		_picker.confirm()
+	elif _active_hud != null and is_instance_valid(_active_hud) and _active_hud.has_active_menu():
+		_active_hud.menu_confirm()
+
+
+func _on_menu_cancel() -> void:
+	if is_swapping or _hold_reasons.has(&"ad"):
+		return
+	if _exit_dialog.visible:
+		_exit_dialog.close()
+	elif _offer.visible:
+		_offer.close()
+	elif _guide.visible:
+		_guide.close()
+	elif _picker.visible:
+		_picker.close()
+	elif _active_hud != null and is_instance_valid(_active_hud) and _active_hud.has_active_menu():
+		_active_hud.menu_cancel()
 
 
 # a shader compiles when it is first drawn, which would freeze the first shot of a
@@ -422,6 +724,7 @@ func _sync_hold() -> void:
 		pad.process_mode = mode
 	if cartridge != null:
 		cartridge.process_mode = mode
+	sync_menu_pad()
 
 
 func _suspend() -> void:
@@ -429,6 +732,8 @@ func _suspend() -> void:
 		cartridge.suspend()
 	if pad != null:
 		pad.reset()
+	if menu_pad != null:
+		menu_pad.reset()
 	audio.set_suspended(true)
 	if save != null:
 		save.write()

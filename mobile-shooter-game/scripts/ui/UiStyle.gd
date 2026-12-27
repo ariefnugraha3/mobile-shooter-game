@@ -76,3 +76,52 @@ static func button(text: String, scale: int, face := AMBER, ink := BEZEL) -> Tap
 	node.add_theme_stylebox_override("hover", padded(block(face.lightened(0.15), face.darkened(0.45), 1, 2), 14, 6))
 	node.add_theme_stylebox_override("pressed", padded(block(face.darkened(0.15), face.darkened(0.45), 1), 14, 6))
 	return node
+
+
+# crisp ps1 focus outline drawn inside a button without altering its text or layout size
+class FocusFrame extends Control:
+	func _init() -> void:
+		name = &"_FocusFrame"
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		if size.x < 8.0 or size.y < 8.0:
+			return
+		var w := floorf(size.x)
+		var h := floorf(size.y)
+		# outer bright ink border (2 px) + inner bezel contrast rim (1 px)
+		draw_rect(Rect2(0.0, 0.0, w, 2.0), INK)
+		draw_rect(Rect2(0.0, h - 2.0, w, 2.0), INK)
+		draw_rect(Rect2(0.0, 0.0, 2.0, h), INK)
+		draw_rect(Rect2(w - 2.0, 0.0, 2.0, h), INK)
+		draw_rect(Rect2(2.0, 2.0, w - 4.0, 1.0), BEZEL)
+		draw_rect(Rect2(2.0, h - 3.0, w - 4.0, 1.0), BEZEL)
+		draw_rect(Rect2(2.0, 2.0, 1.0, h - 4.0), BEZEL)
+		draw_rect(Rect2(w - 3.0, 2.0, 1.0, h - 4.0), BEZEL)
+		# small pixel chevrons at the left and right edges when wide enough
+		if w >= 52.0 and h >= 20.0:
+			var cy := floorf(h * 0.5)
+			var left_tri := PackedVector2Array([
+				Vector2(4.0, cy - 4.0), Vector2(8.0, cy), Vector2(4.0, cy + 4.0),
+			])
+			var right_tri := PackedVector2Array([
+				Vector2(w - 4.0, cy - 4.0), Vector2(w - 8.0, cy), Vector2(w - 4.0, cy + 4.0),
+			])
+			draw_colored_polygon(left_tri, INK)
+			draw_colored_polygon(right_tri, INK)
+
+
+static func set_focused(control: Control, focused: bool) -> void:
+	if control == null:
+		return
+	var frame := control.get_node_or_null(^"_FocusFrame") as FocusFrame
+	if not focused:
+		if frame != null:
+			frame.visible = false
+		return
+	if frame == null:
+		frame = FocusFrame.new()
+		control.add_child(frame)
+	frame.visible = true
+	frame.queue_redraw()

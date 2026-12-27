@@ -12,9 +12,10 @@ signal dropped(person: RoofTown.Person)
 const NOTCHES := 9
 const HOVER := 3
 const SEATS := 5
-# units a second for every notch above or below hovering
+# units a second for every notch above or below hovering, and direct UP/DOWN climb speed
 const CLIMB := 1.25
-const FOLLOW := 14.0
+const DIRECT_CLIMB := 4.4
+const BOUNCE_TIME := 0.16
 const SPEED := 6.5
 # lost at full load
 const HEAVY := 0.25
@@ -75,6 +76,7 @@ var _swing_speed := Vector2.ZERO
 var _busy := 0.0
 var _visit := 0
 var _bump_rest := 0.0
+var _bounce_left := 0.0
 var _gust_left := 0.0
 var _calm_left := 5.0
 
@@ -110,6 +112,7 @@ func reset(from: float) -> void:
 	_busy = 0.0
 	_visit = 0
 	_bump_rest = 0.0
+	_bounce_left = 0.0
 	_gust_left = 0.0
 	_calm_left = 5.0
 
@@ -132,8 +135,8 @@ static func gain(saved_before: int) -> float:
 	return GAIN / (1.0 + saved_before / GAIN_HALF)
 
 
-# stick: x to the right, y forwards
-func step(delta: float, stick: Vector2, lever: int) -> void:
+# stick: x to the right, y forwards; direct_dir: +1 UP, -1 DOWN, 0 hold/notch trim
+func step(delta: float, stick: Vector2, lever: int, direct_dir := 0) -> void:
 	notch = lever
 	leg = town.next_barge(s).leg
 	_blow(delta)
@@ -143,9 +146,19 @@ func step(delta: float, stick: Vector2, lever: int) -> void:
 	if is_falling:
 		wish *= 0.3
 		climb = -5.0
+	elif direct_dir != 0:
+		climb = float(direct_dir) * DIRECT_CLIMB * (1.0 - 0.15 * load)
+		_bounce_left = 0.0
 	var before := velocity
 	velocity = velocity.lerp(wish + Vector2(wind, 0.0), 1.0 - exp(-LEAN * delta))
-	lift = lerpf(lift, climb, 1.0 - exp(-FOLLOW * delta))
+	if is_falling:
+		lift = move_toward(lift, climb, 12.0 * delta)
+	elif _bounce_left > 0.0:
+		_bounce_left = maxf(_bounce_left - delta, 0.0)
+		lift = move_toward(lift, climb, 18.0 * delta)
+	else:
+		# instant vertical response with zero lag
+		lift = climb
 	x += velocity.x * delta
 	s += velocity.y * delta
 	y += lift * delta
@@ -223,6 +236,7 @@ func _collide() -> void:
 			_bump(absf(lift), false)
 			y = block.top + BELLY
 			lift = 0.0 if is_falling else 2.4
+			_bounce_left = 0.0 if is_falling else BOUNCE_TIME
 		else:
 			# out through the nearest side
 			var out := Vector2(x - block.x, s - block.s)
@@ -246,6 +260,7 @@ func _collide() -> void:
 		_bump(absf(lift), true)
 		y = BELLY
 		lift = 3.0
+		_bounce_left = BOUNCE_TIME
 
 
 func _bump(force: float, is_water: bool) -> void:

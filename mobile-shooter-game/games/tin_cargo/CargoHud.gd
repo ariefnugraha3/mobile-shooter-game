@@ -104,7 +104,7 @@ func _build_overlay() -> void:
 
 	_gauge = TiltGauge.new()
 	_readings.add_child(_gauge)
-	_gauge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_gauge, Control.PRESET_CENTER_TOP, 6)
 
 	var right := _column(_readings)
 	right.add_theme_constant_override("separation", 4)
@@ -112,7 +112,7 @@ func _build_overlay() -> void:
 	right.add_child(_buoys)
 	_left = UiStyle.label("", 1)
 	right.add_child(_left)
-	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 5)
+	GameHud.pin(right, Control.PRESET_TOP_RIGHT, 5)
 
 	_timer = MeterBar.new()
 	_timer.size = TIMER_SIZE

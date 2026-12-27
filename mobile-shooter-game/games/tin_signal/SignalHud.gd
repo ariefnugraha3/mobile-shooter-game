@@ -98,7 +98,7 @@ func _build_overlay() -> void:
 
 	_lamps = LampPips.new()
 	_readings.add_child(_lamps)
-	_lamps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 6)
+	GameHud.pin(_lamps, Control.PRESET_TOP_RIGHT, 6)
 	_worth = UiStyle.label("", 2, UiStyle.AMBER)
 	_worth.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_readings.add_child(_worth)
