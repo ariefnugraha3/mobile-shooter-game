@@ -24,7 +24,7 @@ const GAMES: Array[Dictionary] = [
 		"emblem": preload("res://games/tin_rally/Emblem.gd"),
 	},
 	{
-		"id": &"tin_cargo", "title": "CARGO BOXX", "controls": "LEVER + DROP", "color": Color("9a4f38"),
+		"id": &"tin_cargo", "title": "CARGO BOXX", "controls": "ARROWS + DROP", "color": Color("9a4f38"),
 		"scene": "res://games/tin_cargo/TinCargo.tscn",
 		"pad": preload("res://scripts/console/pads/CranePad.gd"),
 		"emblem": preload("res://games/tin_cargo/Emblem.gd"),
@@ -84,7 +84,7 @@ const GAMES: Array[Dictionary] = [
 		"emblem": preload("res://games/tin_boxer/Emblem.gd"),
 	},
 	{
-		"id": &"tin_fire", "title": "FIRE BOXX", "controls": "TWO PEDALS + LEVER", "color": Color("b8402f"),
+		"id": &"tin_fire", "title": "FIRE BOXX", "controls": "PEDALS + ARROWS", "color": Color("b8402f"),
 		"scene": "res://games/tin_fire/TinFire.tscn",
 		"pad": preload("res://scripts/console/pads/PumpPad.gd"),
 		"emblem": preload("res://games/tin_fire/Emblem.gd"),

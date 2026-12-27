@@ -4,8 +4,7 @@ extends Control
 # one order on the rail. its lowest part goes on the plate first
 
 const WIDE := 80
-const DOT := 4
-const ROW := 18
+const ROW := 19
 const HEAD := 13
 const FOOT := 5
 const LONGEST := HEAD + FOOT + 7 * ROW
@@ -80,7 +79,6 @@ func _draw() -> void:
 		var part := _guest.order[i]
 		if i < _matched:
 			draw_rect(Rect2(0, top, WIDE, ROW), DONE)
-		PipRow.stamp(self, Parts.ICONS[part], Vector2(18, top + 1), DOT,
-				{"#": Parts.COLORS[part], "o": Parts.DARK, "w": Parts.LIGHT}, Vector2.ZERO, 1.0)
+		Parts.draw_icon(self, part, Vector2(46.0, top + ROW * 0.5), Vector2(56.0, ROW - 1.0))
 		if i == _matched:
-			PipRow.stamp(self, ARROW, Vector2(4, top + 4), 2, {"#": UiStyle.BEZEL})
+			PipRow.stamp(self, ARROW, Vector2(4, top + 5), 2, {"#": UiStyle.BEZEL})

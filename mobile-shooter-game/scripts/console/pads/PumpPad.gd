@@ -26,7 +26,7 @@ func _init() -> void:
 		add_child(part)
 	var aim := ControlPad.print_label("AIM")
 	aim.size.x = 160.0
-	aim.position = Vector2((lever.size.x - 160.0) * 0.5, lever.size.y + 10.0)
+	aim.position = Vector2((lever.size.x - 160.0) * 0.5, lever.size.y + 6.0)
 	lever.add_child(aim)
 	var pump := ControlPad.print_label("PUMP")
 	pump.size.x = 260.0
@@ -58,13 +58,13 @@ func press(index: int, at: Vector2) -> void:
 	if at.x >= size.x * 0.5:
 		_step_on(index, at)
 	elif lever.touch_index < 0:
-		lever.press(index, at.x)
+		lever.press(index, at.x - lever.position.x)
 
 
 # a thumb may roll from one pedal to the other
 func drag(index: int, at: Vector2) -> void:
 	if lever.touch_index == index:
-		lever.drag(at.x)
+		lever.drag(at.x - lever.position.x)
 	elif left.is_held_by(index) or right.is_held_by(index):
 		_step_on(index, at)
 
@@ -83,7 +83,7 @@ func _step_on(index: int, at: Vector2) -> void:
 
 
 func _arrange() -> void:
-	lever.position = Vector2(left_x(0.25), size.y * 0.5 + 8.0) - lever.size * 0.5
+	lever.position = Vector2(left_x(0.25), size.y * 0.5 + 4.0) - lever.size * 0.5
 	var middle := Vector2(right_x(0.75), size.y * 0.5 + 10.0)
 	left.position = middle + Vector2(-PEDAL_GAP * 0.5, 0) - PEDAL * 0.5
 	right.position = middle + Vector2(PEDAL_GAP * 0.5, 0) - PEDAL * 0.5

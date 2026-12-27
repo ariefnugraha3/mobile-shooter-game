@@ -97,7 +97,7 @@ func setup(new_plan: YardPlan) -> void:
 	_wait = 0.8
 	var kinds := Goods.Kind.values()
 	kinds.shuffle()
-	for i in YardPlan.SIDINGS:
+	for i in plan.siding_count:
 		var siding := Siding.new()
 		siding.kind = kinds[i]
 		sidings.append(siding)
@@ -118,7 +118,7 @@ static func window_at(trains: int) -> float:
 func step(delta: float, wanted: Array[int]) -> void:
 	for list: Array in [parked, strays, crashed, departed, thrown]:
 		list.clear()
-	for i in YardPlan.SWITCHES:
+	for i in plan.switch_count:
 		if points[i] != wanted[i] and not is_locked(i):
 			points[i] = wanted[i]
 			thrown.append(i)

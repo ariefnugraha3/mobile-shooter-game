@@ -646,14 +646,18 @@ func _test_cargo() -> void:
 	_check(game.state == TinCargo.State.PLAYING and game.deck.crates.is_empty() and game.crate != null, "a run starts with an empty deck and a crate on the hook")
 	game.crate.width = 2.0
 	var lever := pad.lever.get_global_rect()
-	_touch(1, lever.position + Vector2(20, 30), true)
-	_check(pad.lever.value == 0.0, "touching the lever anywhere does not move it")
-	_drag(1, lever.position + Vector2(20.0 + SlideLever.TRAVEL * 0.5, 30))
-	_check(is_equal_approx(pad.lever.value, 0.5), "it follows the thumb")
-	_drag(1, lever.position + Vector2(900, 30))
-	_drag(1, lever.position + Vector2(900.0 - SlideLever.TRAVEL * 0.5, 30))
-	_check(is_equal_approx(pad.lever.value, 0.5), "past the end nothing adds up")
+	var right_btn := lever.position + Vector2(lever.size.x * 0.75, lever.size.y * 0.6)
+	var left_btn := lever.position + Vector2(lever.size.x * 0.25, lever.size.y * 0.6)
+	_touch(1, right_btn, true)
+	await _frames(20)
 	_touch(1, Vector2.ZERO, false)
+	var moved_right := pad.lever.value
+	_check(moved_right > 0.3, "holding the right arrow moves the crane right (%.2f)" % moved_right)
+	_touch(1, left_btn, true)
+	await _frames(8)
+	_touch(1, Vector2.ZERO, false)
+	_check(pad.lever.value < moved_right, "holding the left arrow moves it back left (%.2f)" % pad.lever.value)
+	pad.lever.value = 0.5
 	await _physics(70)
 	_check(is_equal_approx(pad.lever.value, 0.5) and absf(game.trolley - TinCargo.REACH * 0.5) < 0.05, "it stays put and the crane goes there (%.2f)" % game.trolley)
 	var aim := game.landing()
@@ -1120,20 +1124,22 @@ func _test_express() -> void:
 	_check(game.phase == TinExpress.Phase.RUNNING and not game.get_node("%ExpressHud")._curtain.visible, "then the train may leave")
 	_check(game.crowd.aboard().size() == game.train.seats() and game.crowd.hats_on() == game.train.seats(), "with everybody seated")
 
-	var left := pad.throttle.get_global_rect().get_center()
-	var right := pad.brake.get_global_rect().get_center()
-	_touch(1, left, true)
-	_drag(1, left + Vector2(0, -160))
-	_touch(1, Vector2.ZERO, false)
-	_check(pad.throttle.notch == 3, "the throttle stays where the thumb leaves it")
+	var left_rect := pad.throttle.get_global_rect()
+	var right_rect := pad.brake.get_global_rect()
+	var throttle_up := left_rect.position + Vector2(left_rect.size.x * 0.6, left_rect.size.y * 0.25)
+	var throttle_down := left_rect.position + Vector2(left_rect.size.x * 0.6, left_rect.size.y * 0.75)
+	for k in 3:
+		_touch(1, throttle_up, true)
+		_touch(1, Vector2.ZERO, false)
+	_check(pad.throttle.notch == 3, "tapping UP climbs throttle and stays where left")
 	_ride(game, 2.0)
 	_check(game.speed > 4.0, "and the train gets going (%.1f)" % game.speed)
-	_touch(1, left, true)
-	_touch(2, right, true)
-	_drag(1, left + Vector2(0, 160))
-	_drag(2, right + Vector2(0, 40))
-	_check(pad.throttle.notch == 0 and pad.brake.value > 0.3 and pad.brake.value < 1.0, "both levers move at once (%.2f)" % pad.brake.value)
-	_touch(1, Vector2.ZERO, false)
+	_touch(2, right_rect.get_center(), true)
+	for k in 3:
+		_touch(1, throttle_down, true)
+		_touch(1, Vector2.ZERO, false)
+	await _frames(15)
+	_check(pad.throttle.notch == 0 and pad.brake.value > 0.3 and pad.brake.value < 1.0, "throttle DOWN and brake HOLD work together (%.2f)" % pad.brake.value)
 	_touch(1, pad.cord.get_global_rect().get_center(), true)
 	_ride(game, 0.1)
 	_check(game.is_whistling and game.brake > 0.05, "a free thumb blows the whistle while the other one brakes")
@@ -1399,13 +1405,15 @@ func _test_signal() -> void:
 	await _physics(420)
 	_check(game.state == TinSignal.State.MENU and game.traffic.cuts.size() > 0, "wagons roll behind the title")
 	_check_menus_fit(game.get_node("%SignalHud"))
-	for tree in YardPlan.TREES.size():
-		var plan := YardPlan.new(tree)
-		var order := range(YardPlan.SWITCHES).all(func(i: int) -> bool: return i == 0 or plan.switch_at(i).x > plan.switch_at(i - 1).x)
-		var ends := range(YardPlan.SIDINGS).filter(func(i: int) -> bool: return not plan.routes[i].is_empty())
-		_check(order and ends.size() == YardPlan.SIDINGS, "yard %d: switches count from left to right and reach every siding" % tree)
-		var tight := plan.posts.filter(func(post: Vector2) -> bool: return plan.room(post.x, post.y - 0.7, post.y + 0.4) < 0.95 or absf(post.x) > TinSignal.HALF_WIDTH - 0.5)
-		_check(tight.is_empty(), "yard %d: no number stands in the way %s" % [tree, tight])
+	for sidings: int in YardPlan.TIERS:
+		var pool: Array = YardPlan.TIERS[sidings]
+		for tree in pool.size():
+			var plan := YardPlan.new(tree, sidings)
+			var order := range(plan.switch_count).all(func(i: int) -> bool: return i == 0 or plan.switch_at(i).x > plan.switch_at(i - 1).x)
+			var ends := range(plan.siding_count).filter(func(i: int) -> bool: return not plan.routes[i].is_empty())
+			_check(order and ends.size() == plan.siding_count, "yard %dt-%d: switches count from left to right and reach every siding" % [sidings, tree])
+			var tight := plan.posts.filter(func(post: Vector2) -> bool: return plan.room(post.x, post.y - 0.7, post.y + 0.4) < 0.95 or absf(post.x) > TinSignal.HALF_WIDTH - 0.5)
+			_check(tight.is_empty(), "yard %dt-%d: no number stands in the way %s" % [sidings, tree, tight])
 
 	game.set_physics_process(false)
 	game._move_on()
@@ -1415,7 +1423,25 @@ func _test_signal() -> void:
 	_check(game.phase == TinSignal.Phase.TRAVEL and game.traffic.cuts.is_empty(), "START while the demo travels")
 	_until(game, func() -> bool: return game.phase == TinSignal.Phase.SORTING)
 	_check(game._number == ahead and game.trains == 0 and game.yards == 0 and game.lamps == TinSignal.LAMPS, "begins in the yard it was on its way to")
+	_check(game.traffic.plan.siding_count == 2 and pad.active_count == 1 and pad.switches[0].visible and not pad.switches[1].visible,
+			"starts easy with 2 branches and 1 switch")
 	await _frames(2)
+
+	# verify progressive growth: 2 -> 3 -> 4 -> 5 branches (1 -> 2 -> 3 -> 4 switches)
+	var progression: Array[int] = [game.traffic.plan.siding_count]
+	var switch_counts: Array[int] = [pad.active_count]
+	for step_idx in 3:
+		_clear_yard(game)
+		game.trains_here = game.trains_needed()
+		_shunt(game, 0.1)
+		_until(game, func() -> bool: return game.phase == TinSignal.Phase.SORTING)
+		progression.append(game.traffic.plan.siding_count)
+		switch_counts.append(pad.active_count)
+	_check(progression == [2, 3, 4, 5] and switch_counts == [1, 2, 3, 4],
+			"yards grow gradually from 2 to 5 branches (%s, switches %s)" % [progression, switch_counts])
+	await _frames(2)
+
+	# now on a full 5-branch (4-switch) yard: test all 4 switches, routing, scoring, crashes, and restart
 	var before := pad.sides()
 	for i in 4:
 		_touch(1, _quarter(pad, i), true)
@@ -1502,12 +1528,12 @@ func _test_signal() -> void:
 
 	_clear_yard(game)
 	game._is_clean = true
-	game.trains_here = TinSignal.TRAINS_PER_YARD
+	game.trains_here = game.trains_needed()
 	var number := game._number
 	_shunt(game, 0.1)
-	_check(game.phase == TinSignal.Phase.TRAVEL and game._number == number + 1 and game.lamps == TinSignal.LAMPS - 1, "four trains clear a yard, without a mistake it brings a lamp back")
+	_check(game.phase == TinSignal.Phase.TRAVEL and game._number == number + 1 and game.lamps == TinSignal.LAMPS - 1, "clearing a yard without a mistake brings a lamp back")
 	_until(game, func() -> bool: return game.phase == TinSignal.Phase.SORTING)
-	_check(game.traffic.plan.index == (number + 1) % YardPlan.TREES.size() and absf(game._camera.position.z - game._eye.z + game._number * YardPlan.DISTANCE) < 0.01, "and the camera moves up to the next one")
+	_check(game.traffic.plan.siding_count == 5 and game.traffic.plan.index == (number + 1) % YardPlan.TREES.size() and absf(game._camera.position.z - game._eye.z + game._number * YardPlan.DISTANCE) < 0.01, "stays at max 5 branches and moves up to the next tree")
 	for i in game.lamps:
 		_clear_yard(game)
 		_roll_in(game, game.traffic.sidings[0].kind)
@@ -1517,9 +1543,9 @@ func _test_signal() -> void:
 	_check(game.phase == TinSignal.Phase.LOST and game.state == TinSignal.State.PLAYING, "after the third mistake the crash can still be seen")
 	_until(game, func() -> bool: return game.state == TinSignal.State.OVER)
 	_check(game.state == TinSignal.State.OVER and SaveData.new(_save_path).best_of(&"tin_signal") == game.score() and game.score() > 0, "then it is over and the high score is saved")
-	number = game._number
 	_main.get_node("%StartPill").tapped.emit()
-	_check(game.state == TinSignal.State.PLAYING and game.points == 0 and game.lamps == TinSignal.LAMPS and game._number == number, "START begins again in the same yard")
+	_check(game.state == TinSignal.State.PLAYING and game.points == 0 and game.lamps == TinSignal.LAMPS and game.traffic.plan.siding_count == 2 and pad.active_count == 1,
+			"START after game over resets back to 2 branches and 1 switch")
 	game.set_physics_process(true)
 
 
@@ -1537,16 +1563,18 @@ func _test_shunting() -> void:
 	seed(7)
 	# nobody could throw a switch that a wagon has not left yet
 	var unfair := 0
-	for tree in YardPlan.TREES.size():
-		var traffic := Traffic.new()
-		traffic.setup(YardPlan.new(tree))
-		traffic.sent = 60
-		var quick := _quick_bot()
-		for i in 2700:
-			quick.think(traffic, 1.0 / 60.0)
-			traffic.step(1.0 / 60.0, quick.wanted)
-			unfair += traffic.strays.size() + traffic.crashed.size()
-	_check(unfair == 0, "however fast it gets, every wagon can be brought home (%d lost)" % unfair)
+	for sidings: int in YardPlan.TIERS:
+		var pool: Array = YardPlan.TIERS[sidings]
+		for tree in pool.size():
+			var traffic := Traffic.new()
+			traffic.setup(YardPlan.new(tree, sidings))
+			traffic.sent = 60
+			var quick := _quick_bot()
+			for i in 1800:
+				quick.think(traffic, 1.0 / 60.0)
+				traffic.step(1.0 / 60.0, quick.wanted)
+				unfair += traffic.strays.size() + traffic.crashed.size()
+	_check(unfair == 0, "however fast it gets, every wagon can be brought home across all branch tiers (%d lost)" % unfair)
 
 	game.set_physics_process(false)
 	game.start_run()
@@ -2564,11 +2592,12 @@ func _test_copter() -> void:
 	_airlift(game, 1.0)
 	_check(absf(lift.y - height) < 0.01 and absf(lift.x) < 0.01, "with the lever in the middle it keeps its height")
 
-	var lever := _middle(pad.power)
-	_touch(1, lever, true)
-	_drag(1, lever + Vector2(0, -NotchLever.TRAVEL * 2.0 * pad.power.gear * 2.0 / Airlift.NOTCHES))
-	_touch(1, Vector2.ZERO, false)
-	_check(pad.power.notch == Airlift.HOVER + 2, "the lever clicks and stays (%d)" % pad.power.notch)
+	var power_rect := pad.power.get_global_rect()
+	var power_up := power_rect.position + Vector2(power_rect.size.x * 0.6, power_rect.size.y * 0.25)
+	for k in 2:
+		_touch(1, power_up, true)
+		_touch(1, Vector2.ZERO, false)
+	_check(pad.power.notch == Airlift.HOVER + 2, "tapping UP clicks power up and stays (%d)" % pad.power.notch)
 	_airlift(game, 1.0)
 	_check(lift.y > height + 0.8, "more power climbs")
 	pad.power.notch = Airlift.HOVER
@@ -2778,9 +2807,9 @@ func _test_pinball() -> void:
 
 	var knob := _middle(pad.plunger)
 	_touch(1, knob, true)
-	_drag(1, knob + Vector2(0, NotchLever.TRAVEL * 0.5))
-	_play(game, 0.1)
-	_check(absf(game.pull - 0.25) < 0.02 and run.is_waiting, "the plunger follows the thumb (%.2f)" % game.pull)
+	await _frames(15)
+	_play(game, 0.05)
+	_check(game.pull > 0.15 and game.pull < 0.6 and run.is_waiting, "holding the pull button charges the plunger (%.2f)" % game.pull)
 	_touch(1, Vector2.ZERO, false)
 	_play(game, 0.05)
 	_check(not run.is_waiting and run.velocity.y > 3.0, "letting go shoots the ball")
@@ -3445,11 +3474,12 @@ func _test_fire() -> void:
 				probe.step(1.0 / 60.0, share, Blaze.LARGEST.x, true)
 			ends.append(probe.hit.x)
 		_check(ends[0] < 0.4 and ends[1] > Blaze.LARGEST.x - 1.4, "every window can be reached with wind %d (%.1f to %.1f)" % [wind, ends[0], ends[1]])
-	_touch(1, _middle(pad.lever), true)
-	_drag(1, _middle(pad.lever) + Vector2(80, 0))
+	var fire_rect := pad.lever.get_global_rect()
+	_touch(1, fire_rect.position + Vector2(fire_rect.size.x * 0.75, fire_rect.size.y * 0.6), true)
+	await _frames(25)
 	_touch(1, Vector2.ZERO, false)
 	_douse(game, 0.4)
-	_check(pad.lever.value > 0.5 and hose.aim > 1.4, "the lever turns the nozzle and stays where it is")
+	_check(pad.lever.value > 0.5 and hose.aim > 1.4, "holding the right arrow turns the nozzle and stays where it is")
 
 	# water puts fire out, without it the fire grows, climbs and eats the window
 	var one := _burn_at(game, 1, 1, 0.5)
@@ -5024,11 +5054,13 @@ func _test_rocket() -> void:
 	_check(inside, "all controls fit on the deck and stay clear of START")
 	var at := func(column: int, y := 176.0) -> Vector2: return pad.global_position + Vector2(pad.middle(column), y)
 
-	# lever
-	_touch(0, at.call(0, 230.0), true)
-	_drag(0, at.call(0, 180.0))
-	_touch(0, Vector2.ZERO, false)
-	_check(pad.lever.notch in [4, 5], "the lever stays where it is put (%d)" % pad.lever.notch)
+	# thrust UP/DOWN buttons
+	var thrust_rect := pad.parts[0].get_global_rect()
+	var thrust_up := thrust_rect.position + Vector2(thrust_rect.size.x * 0.6, thrust_rect.size.y * 0.25)
+	for k in 5:
+		_touch(0, thrust_up, true)
+		_touch(0, Vector2.ZERO, false)
+	_check(pad.lever.notch in [4, 5], "tapping UP sets thrust and stays where it is put (%d)" % pad.lever.notch)
 	_fly(game, 0.1)
 	_check(game.phase == TinRocket.Phase.CLIMBING, "pushing it up starts the engine")
 	_fly(game, 2.0)

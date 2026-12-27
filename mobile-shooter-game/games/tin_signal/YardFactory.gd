@@ -135,7 +135,7 @@ static func post(number: int) -> ArrayMesh:
 
 # lies between the rails and points where the switch leads
 static func lead(plan: YardPlan, track: int) -> ArrayMesh:
-	var key := "signal_lead_%d_%d" % [plan.index, track]
+	var key := "signal_lead_%s_%d" % [plan.cache_key, track]
 	var mesh := MeshFactory.cached(key)
 	if mesh != null:
 		return mesh

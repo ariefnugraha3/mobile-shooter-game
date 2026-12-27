@@ -36,7 +36,7 @@ func _init() -> void:
 	drop.add_child(_mark)
 	drop.set_caption("DROP")
 	_caption.size.x = 160.0
-	_caption.position = Vector2((lever.size.x - 160.0) * 0.5, lever.size.y + 10.0)
+	_caption.position = Vector2((lever.size.x - 160.0) * 0.5, lever.size.y + 6.0)
 	lever.add_child(_caption)
 	parts = [lever, drop]
 	for part in parts:
@@ -60,12 +60,12 @@ func press(index: int, at: Vector2) -> void:
 	if at.x >= size.x * 0.5:
 		drop.hold(index, true)
 	elif lever.touch_index < 0:
-		lever.press(index, at.x)
+		lever.press(index, at.x - lever.position.x)
 
 
 func drag(index: int, at: Vector2) -> void:
 	if lever.touch_index == index:
-		lever.drag(at.x)
+		lever.drag(at.x - lever.position.x)
 
 
 func lift(index: int) -> void:
@@ -75,5 +75,5 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	lever.position = Vector2(left_x(0.25), size.y * 0.5 + 8.0) - lever.size * 0.5
+	lever.position = Vector2(left_x(0.25), size.y * 0.5 + 4.0) - lever.size * 0.5
 	drop.position = Vector2(right_x(0.75), size.y * 0.5 + 10.0) - drop.size * 0.5

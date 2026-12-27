@@ -15,6 +15,7 @@ enum Phase { SORTING, CLEARING, TRAVEL, LOST }
 const MAX_DELTA := 0.05
 const LAMPS := 3
 const TRAINS_PER_YARD := 4
+const TRAINS_BY_SIDINGS := {2: 2, 3: 3, 4: 3, 5: TRAINS_PER_YARD}
 const WAGON_POINTS := 10
 const TRAIN_POINTS := 100
 const STREAK_BONUS := 0.25
@@ -51,10 +52,11 @@ var elapsed := 0.0
 var is_new_best := false
 
 var _number := 0
-# one for each tree, worked out before the first run
-var _plans: Array[YardPlan] = []
+# plans grouped by siding count (2..5), worked out before the first run
+var _tier_plans: Dictionary = {}
 var _yards: Array[Yard] = []
 var _is_clean := true
+var _grew_branches := false
 var _travel := 0.0
 var _lost_left := 0.0
 var _hurt := 0.0
@@ -81,10 +83,14 @@ func _ready() -> void:
 	ground.build()
 	vfx.build()
 	ground.arrived.connect(func() -> void: announced.emit(ground.place_name()))
-	for i in YardPlan.TREES.size():
-		_plans.append(YardPlan.new(i))
-		for track in _plans[i].tracks.size():
-			YardFactory.lead(_plans[i], track)
+	for sidings: int in YardPlan.TIERS:
+		var list: Array[YardPlan] = []
+		for i in (YardPlan.TIERS[sidings] as Array).size():
+			var plan := YardPlan.new(i, sidings)
+			list.append(plan)
+			for track in plan.tracks.size():
+				YardFactory.lead(plan, track)
+		_tier_plans[sidings] = list
 	for i in 2:
 		var yard := Yard.new()
 		_entities.add_child(yard)
@@ -93,13 +99,13 @@ func _ready() -> void:
 	_build_air()
 	_camera.get_viewport().size_changed.connect(_frame)
 	_frame()
-	_number = randi() % YardPlan.TREES.size()
-	ground.reset(YardPlan.END + 6.0 - _number * YardPlan.DISTANCE, randi() % YardPlaces.ALL.size())
+	_number = 0
+	ground.reset(YardPlan.END + 6.0, randi() % YardPlaces.ALL.size())
 	for i in 2:
-		ground.set_plan(_number + i, _plan(_number + i))
+		ground.set_plan(_number + i, _plan_for(_number + i, 0))
 	_yards[0].visible = false
 	_yards[1].visible = false
-	_open_yard(_plan(_number))
+	_open_yard(_plan_for(_number, 0))
 	ground.fill(_top - _number * YardPlan.DISTANCE)
 	_begin()
 	_set_state(State.MENU)
@@ -140,6 +146,14 @@ func score() -> int:
 
 func worth() -> float:
 	return 1.0 + STREAK_BONUS * mini(streak, STREAK_MAX)
+
+
+static func sidings_for_yard(yard_index: int) -> int:
+	return clampi(YardPlan.MIN_SIDINGS + yard_index, YardPlan.MIN_SIDINGS, YardPlan.SIDINGS)
+
+
+func trains_needed() -> int:
+	return TRAINS_BY_SIDINGS.get(traffic.plan.siding_count, TRAINS_PER_YARD) if traffic else TRAINS_PER_YARD
 
 
 # the first few wagons come with instructions
@@ -219,17 +233,34 @@ func _begin() -> void:
 	_hurt = 0.0
 	_trauma = 0.0
 	_ease_in_left = 0.0
-	_open_yard(traffic.plan)
-	if phase != Phase.TRAVEL:
+	_grew_branches = false
+	var start_sidings := sidings_for_yard(0)
+	if traffic != null and traffic.plan.siding_count == start_sidings:
+		ground.set_plan(_number + 1, _plan_for(_number + 1, 1))
+		_open_yard(traffic.plan)
+		if phase != Phase.TRAVEL:
+			phase = Phase.SORTING
+		traffic.is_open = phase == Phase.SORTING
+	else:
+		_number = 0
 		phase = Phase.SORTING
-	traffic.is_open = phase == Phase.SORTING
+		ground.reset(YardPlan.END + 6.0, ground.place())
+		ground.set_plan(0, _plan_for(0, 0))
+		ground.set_plan(1, _plan_for(1, 1))
+		_yards[0].visible = false
+		_yards[1].visible = false
+		_open_yard(_plan_for(0, 0))
+		ground.fill(_top)
+		_move_world(0.0)
+		traffic.is_open = true
 
 
-func _plan(number: int) -> YardPlan:
-	return _plans[number % _plans.size()]
+func _plan_for(number: int, yard_stage: int) -> YardPlan:
+	var list: Array[YardPlan] = _tier_plans[sidings_for_yard(yard_stage)]
+	return list[posmod(number, list.size())]
 
 
-func _open_yard(plan: YardPlan) -> void:
+func _open_yard(plan: YardPlan, animate_pad := false) -> void:
 	var before := traffic
 	traffic = Traffic.new()
 	traffic.setup(plan)
@@ -241,6 +272,8 @@ func _open_yard(plan: YardPlan) -> void:
 	_set_run_in()
 	_yards[_number % 2].open(traffic, _number)
 	_yards[_number % 2].visible = true
+	if pad:
+		pad.set_active_count(plan.switch_count, animate_pad)
 
 
 func _run(delta: float, wanted: Array[int]) -> void:
@@ -248,7 +281,7 @@ func _run(delta: float, wanted: Array[int]) -> void:
 	_tell()
 	match phase:
 		Phase.SORTING:
-			if trains_here >= TRAINS_PER_YARD:
+			if trains_here >= trains_needed():
 				phase = Phase.CLEARING
 				traffic.is_open = false
 				traffic.coming = null
@@ -262,6 +295,9 @@ func _run(delta: float, wanted: Array[int]) -> void:
 				traffic.is_open = true
 				_yards[(_number + 1) % 2].visible = false
 				_sound(&"bell")
+				if _grew_branches and state == State.PLAYING:
+					_grew_branches = false
+					noted.emit("%d TRACKS!" % traffic.plan.siding_count)
 		Phase.LOST:
 			_lost_left -= delta
 			if _lost_left <= 0.0:
@@ -317,17 +353,24 @@ func _lose(why: String, cuts: Array) -> void:
 
 
 func _move_on() -> void:
-	yards += 1
-	if _is_clean and lamps < LAMPS:
-		lamps += 1
-		noted.emit("CLEAN YARD\nLAMP BACK")
-	elif _is_clean:
-		noted.emit("CLEAN YARD")
+	var prev_sidings := traffic.plan.siding_count
+	if state == State.PLAYING:
+		yards += 1
+		if _is_clean and lamps < LAMPS:
+			lamps += 1
+			noted.emit("CLEAN YARD\nLAMP BACK")
+		elif _is_clean:
+			noted.emit("CLEAN YARD")
 	_sound(&"upgrade")
 	_number += 1
+	var next_stage := yards if state == State.PLAYING else 0
+	var after_stage := yards + 1 if state == State.PLAYING else 0
+	var next_plan := _plan_for(_number, next_stage)
+	_grew_branches = next_plan.siding_count > prev_sidings
 	ground.travel()
-	ground.set_plan(_number + 1, _plan(_number + 1))
-	_open_yard(_plan(_number))
+	ground.set_plan(_number, next_plan)
+	ground.set_plan(_number + 1, _plan_for(_number + 1, after_stage))
+	_open_yard(next_plan, state == State.PLAYING)
 	traffic.is_open = false
 	phase = Phase.TRAVEL
 	_travel = 0.0
@@ -358,10 +401,10 @@ func _smoke(delta: float) -> void:
 	if _puff > 0.0:
 		return
 	_puff = 0.14
-	for i in YardPlan.SIDINGS:
+	for i in traffic.sidings.size():
 		var siding := traffic.sidings[i]
 		if siding.is_leaving and siding.away < 5.0:
-			var at := Vector3(YardPlan.siding_x(i), 1.9, Yard.ENGINE_Z + siding.away + 0.6)
+			var at := Vector3(traffic.plan.siding_pos_x(i), 1.9, Yard.ENGINE_Z + siding.away + 0.6)
 			vfx.spark(_yards[_number % 2].to_global(at), Color("e8e4d8"), 1.7)
 
 

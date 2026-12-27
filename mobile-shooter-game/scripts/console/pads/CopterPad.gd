@@ -3,7 +3,7 @@ extends ControlPad
 
 # the lever for the power stays where it is left, the stick leans the helicopter
 
-var power := NotchLever.new(Airlift.NOTCHES)
+var power := NotchLever.new(Airlift.NOTCHES, 152.0)
 var stick := TouchStick.new("LEAN")
 
 var _caption := ControlPad.print_label("POWER")
@@ -34,6 +34,7 @@ func _process(_delta: float) -> void:
 		power.notch += 1
 	if down and not _was_down:
 		power.notch -= 1
+	power.set_key_state(int(up) - int(down))
 	_was_up = up
 	_was_down = down
 
@@ -59,14 +60,14 @@ func lean() -> Vector2:
 func press(index: int, at: Vector2) -> void:
 	if at.x < size.x * 0.5:
 		if power.touch_index < 0:
-			power.press(index, at.y)
+			power.press(index, at.y - power.position.y)
 	elif stick.touch_index < 0:
 		stick.press(index, at - stick.position)
 
 
 func drag(index: int, at: Vector2) -> void:
 	if power.touch_index == index:
-		power.drag(at.y)
+		power.drag(at.y - power.position.y)
 	elif stick.touch_index == index:
 		stick.drag(at - stick.position)
 

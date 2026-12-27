@@ -35,7 +35,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_score.text = "%06d" % _game.score()
 	_place.text = _game.ground.place_name()
-	_progress.set_ratio(float(_game.trains_here) / TinSignal.TRAINS_PER_YARD)
+	_progress.set_ratio(float(_game.trains_here) / _game.trains_needed())
 	_next.show_cut(_game.traffic.coming)
 	_next_label.visible = _game.traffic.coming != null
 	_lamps.show_lamps(_game.lamps)

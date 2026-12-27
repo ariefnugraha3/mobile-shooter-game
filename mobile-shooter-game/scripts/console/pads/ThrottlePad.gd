@@ -10,8 +10,8 @@ const LEVER_SHARE := 0.38
 const KEY_BRAKE_FROM := 0.3
 const KEY_BRAKE_SPEED := 0.45
 
-var throttle := NotchLever.new(NOTCHES)
-var brake := NotchLever.new(0)
+var throttle := NotchLever.new(NOTCHES, 148.0)
+var brake := NotchLever.new(0, 148.0)
 var cord := PullCord.new()
 
 var _captions: Array[Label] = []
@@ -21,6 +21,8 @@ var _was_down := false
 
 func _init() -> void:
 	super()
+	brake.hold_start = 0.28
+	brake.hold_speed = 0.52
 	parts = [throttle, cord, brake]
 	for part in parts:
 		add_child(part)
@@ -40,11 +42,13 @@ func _process(delta: float) -> void:
 		throttle.notch += 1
 	if down and not _was_down:
 		throttle.notch -= 1
+	throttle.set_key_state(int(up) - int(down))
 	_was_up = up
 	_was_down = down
-	if Input.is_physical_key_pressed(KEY_SPACE) and brake.touch_index < 0:
-		# more than the spring takes back in this frame
-		brake.value = clampf(maxf(brake.value, KEY_BRAKE_FROM) + delta * (KEY_BRAKE_SPEED + NotchLever.SPRING_SPEED), 0.0, 1.0)
+	var key_brake := Input.is_physical_key_pressed(KEY_SPACE)
+	brake.set_key_state(0, key_brake)
+	if key_brake and brake.touch_index < 0:
+		brake.value = clampf(maxf(brake.value, KEY_BRAKE_FROM) + delta * KEY_BRAKE_SPEED, 0.0, 1.0)
 
 
 func paint(skin: Dictionary) -> void:
@@ -66,18 +70,21 @@ func reset() -> void:
 func press(index: int, at: Vector2) -> void:
 	if at.x < size.x * LEVER_SHARE:
 		if throttle.touch_index < 0:
-			throttle.press(index, at.y)
+			throttle.press(index, at.y - throttle.position.y)
 	elif at.x > size.x * (1.0 - LEVER_SHARE):
 		if brake.touch_index < 0:
-			brake.press(index, at.y)
+			brake.press(index, at.y - brake.position.y)
 	elif cord.touch_index < 0:
 		cord.press(index, at.y)
 
 
 func drag(index: int, at: Vector2) -> void:
-	for part: Control in parts:
-		if part.touch_index == index:
-			part.drag(at.y)
+	if throttle.touch_index == index:
+		throttle.drag(at.y - throttle.position.y)
+	elif brake.touch_index == index:
+		brake.drag(at.y - brake.position.y)
+	elif cord.touch_index == index:
+		cord.drag(at.y)
 
 
 func lift(index: int) -> void:
@@ -87,7 +94,7 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	var top := size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 6.0
-	throttle.position = Vector2(left_x(0.2) - throttle.size.x * 0.5, top)
-	brake.position = Vector2(right_x(0.8) - brake.size.x * 0.5, top)
+	var top := size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 4.0
+	throttle.position = Vector2(left_x(0.225) - throttle.size.x * 0.5, top)
+	brake.position = Vector2(right_x(0.775) - brake.size.x * 0.5, top)
 	cord.position = Vector2((size.x - cord.size.x) * 0.5, top)

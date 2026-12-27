@@ -109,7 +109,7 @@ const STRINGS := {
 	# shelf control captions
 	&"ctrl_tin_platoon": {&"en": "TWO STICKS", &"id": "DUA STICK"},
 	&"ctrl_tin_rally": {&"en": "WHEEL + PEDALS", &"id": "SETIR + PEDAL"},
-	&"ctrl_tin_cargo": {&"en": "LEVER + DROP", &"id": "TUAS + LEPAS"},
+	&"ctrl_tin_cargo": {&"en": "ARROWS + DROP", &"id": "PANAH + LEPAS"},
 	&"ctrl_tin_angler": {&"en": "CRANK + ROD", &"id": "ENGKOL + JORAN"},
 	&"ctrl_tin_express": {&"en": "THROTTLE + BRAKE", &"id": "GAS + REM"},
 	&"ctrl_tin_signal": {&"en": "FOUR SWITCHES", &"id": "EMPAT SAKELAR"},
@@ -119,7 +119,7 @@ const STRINGS := {
 	&"ctrl_tin_pinball": {&"en": "FLIPPERS + PLUNGER", &"id": "SIRIP + PELATUK"},
 	&"ctrl_tin_marble": {&"en": "ONE BIG BALL", &"id": "BOLA GULIR"},
 	&"ctrl_tin_boxer": {&"en": "GUARD + TWO FISTS", &"id": "TANGKIS + TINJU"},
-	&"ctrl_tin_fire": {&"en": "TWO PEDALS + LEVER", &"id": "POMPA + TUAS"},
+	&"ctrl_tin_fire": {&"en": "PEDALS + ARROWS", &"id": "POMPA + PANAH"},
 	&"ctrl_tin_castle": {&"en": "SLING + THREE LOADS", &"id": "KETAPEL + MUATAN"},
 	&"ctrl_tin_beat": {&"en": "FOUR DRUMS", &"id": "EMPAT DRUM"},
 	&"ctrl_tin_kite": {&"en": "ONE STRING", &"id": "SATU TALI"},

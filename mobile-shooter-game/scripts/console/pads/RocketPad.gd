@@ -19,7 +19,7 @@ const NAME_Y := 58.0
 const MIDDLE_Y := 180.0
 const USUAL_HEIGHT := 290.0
 
-var lever := NotchLever.new(NOTCHES)
+var lever := NotchLever.new(NOTCHES, 124.0)
 var dial := DialKnob.new()
 var toggle := FlipSwitch.new()
 var pump := PadButton.round_button("", 54.0)
@@ -79,7 +79,10 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
+	var up := Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)
+	var down := Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)
 	lever.notch += int(_is_new(KEY_W) or _is_new(KEY_UP)) - int(_is_new(KEY_S) or _is_new(KEY_DOWN))
+	lever.set_key_state(int(up) - int(down))
 	if _is_new(KEY_F):
 		toggle.flip()
 	if cord.is_pulled and not _was_pulled:
@@ -127,7 +130,7 @@ func press(index: int, at: Vector2) -> void:
 	match column:
 		0:
 			if lever.touch_index < 0:
-				lever.press(index, at.y / SIZES[0])
+				lever.press(index, (at.y - parts[0].position.y) / SIZES[0])
 		1:
 			if dial.touch_index < 0:
 				dial.press(index, _on_dial(at))
@@ -142,7 +145,7 @@ func press(index: int, at: Vector2) -> void:
 
 func drag(index: int, at: Vector2) -> void:
 	if lever.touch_index == index:
-		lever.drag(at.y / SIZES[0])
+		lever.drag((at.y - parts[0].position.y) / SIZES[0])
 	elif dial.touch_index == index:
 		dial.drag(_on_dial(at))
 	elif cord.touch_index == index:

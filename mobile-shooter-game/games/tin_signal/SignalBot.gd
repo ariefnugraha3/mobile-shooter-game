@@ -42,7 +42,8 @@ func think(traffic: Traffic, delta: float) -> void:
 	if pick.is_empty() or _wait > 0.0:
 		return
 	_wait = pause * randf_range(0.7, 1.4) + (randf_range(0.8, 2.2) if randf() < lapse else 0.0)
-	var i: int = pick[1] if randf() >= slip else clampi(pick[1] + (1 if randf() < 0.5 else -1), 0, 3)
+	var max_switch := maxi(traffic.plan.switch_count - 1, 0)
+	var i: int = pick[1] if randf() >= slip else clampi(pick[1] + (1 if randf() < 0.5 else -1), 0, max_switch)
 	wanted[i] = 1 - wanted[i]
 	if _seen.size() > 60:
 		_seen.clear()

@@ -143,7 +143,7 @@ func advice() -> String:
 	if state != State.PLAYING:
 		return ""
 	if phase == Phase.READY:
-		return "PUSH THE LEVER UP"
+		return "TAP UP FOR THRUST"
 	return HINTS[_told] if phase == Phase.CLIMBING and _tell_left > 0.0 else ""
 
 

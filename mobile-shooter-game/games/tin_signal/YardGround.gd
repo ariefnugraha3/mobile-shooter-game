@@ -96,8 +96,8 @@ func set_plan(number: int, plan: YardPlan) -> void:
 	_exits.erase(number - 3)
 	var below: YardPlan = _plans.get(number - 1, plan)
 	var list: Array[Track] = []
-	for i in YardPlan.SIDINGS:
-		list.append(Track.new(YardPlan.siding_x(i), YardPlan.END, below.entry.x_at(YardPlan.JOINED), YardPlan.JOINED + YardPlan.DISTANCE, 11.0))
+	for i in plan.siding_count:
+		list.append(Track.new(plan.siding_pos_x(i), YardPlan.END, below.entry.x_at(YardPlan.JOINED), YardPlan.JOINED + YardPlan.DISTANCE, 11.0))
 	_exits[number] = list
 
 

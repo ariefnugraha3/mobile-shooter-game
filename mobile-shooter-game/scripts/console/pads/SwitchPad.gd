@@ -9,9 +9,11 @@ const KEYS := [[KEY_1, KEY_D], [KEY_2, KEY_F], [KEY_3, KEY_J], [KEY_4, KEY_K]]
 const NUMBER_GAP := 2.0
 
 var switches: Array[FlipSwitch] = []
+var active_count := COUNT
 
 var _numbers: Array[Label] = []
 var _were_down: Array[bool] = []
+var _skin: Dictionary = {}
 
 
 func _init() -> void:
@@ -31,11 +33,28 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
-	for i in COUNT:
+	for i in active_count:
 		var is_down: bool = KEYS[i].any(func(key: Key) -> bool: return Input.is_physical_key_pressed(key))
 		if is_down and not _were_down[i]:
 			switches[i].flip()
 		_were_down[i] = is_down
+
+
+func set_active_count(count: int, animate := false) -> void:
+	var prev := active_count
+	active_count = clampi(count, 1, COUNT)
+	for i in COUNT:
+		switches[i].visible = i < active_count
+	if not _skin.is_empty():
+		paint(_skin)
+	_arrange()
+	if animate and active_count > prev:
+		for i in range(prev, active_count):
+			var sw := switches[i]
+			sw.pivot_offset = sw.size * 0.5
+			sw.scale = Vector2(0.2, 0.2)
+			var tween := create_tween()
+			tween.tween_property(sw, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # how the levers lie, 1 is to the right
@@ -47,15 +66,20 @@ func sides() -> Array[int]:
 
 
 func paint(skin: Dictionary) -> void:
+	_skin = skin
 	for i in COUNT:
-		switches[i].paint(skin.left if i < 2 else skin.right, skin.move if i < 2 else skin.fire)
-		_numbers[i].add_theme_color_override("font_color", skin.print_side)
+		var is_center := active_count % 2 == 1 and i == active_count / 2
+		var is_right := active_count > 1 and i >= (active_count + 1) / 2
+		var shell_color: Color = skin.mid if (is_center and skin.grip >= 0.5) else (skin.right if is_right else skin.left)
+		var lever_color: Color = skin.fire if is_right else skin.move
+		switches[i].paint(shell_color, lever_color)
+		_numbers[i].add_theme_color_override("font_color", skin.print_mid if is_center else skin.print_side)
 
 
 func press(_index: int, at: Vector2) -> void:
-	switches[clampi(int(at.x / size.x * COUNT), 0, COUNT - 1)].flip()
+	switches[clampi(int(at.x / size.x * active_count), 0, active_count - 1)].flip()
 
 
 func _arrange() -> void:
-	for i in COUNT:
-		switches[i].position = Vector2(size.x * (i + 0.5) / COUNT, size.y * 0.5 - 6.0) - switches[i].size * 0.5
+	for i in active_count:
+		switches[i].position = Vector2(size.x * (i + 0.5) / active_count, size.y * 0.5 - 6.0) - switches[i].size * 0.5

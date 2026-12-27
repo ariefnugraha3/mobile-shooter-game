@@ -1,9 +1,10 @@
 class_name YardPlan
 extends RefCounted
 
-# the tracks of one yard: a line in at the top, four switches, five sidings at the bottom.
+# the tracks of one yard: a line in at the top, 1 to 4 switches, 2 to 5 sidings at the bottom.
 # switches count from left to right whatever the tree looks like, just like those on the deck
 
+const MIN_SIDINGS := 2
 const SWITCHES := 4
 const SIDINGS := 5
 const PITCH := 2.3
@@ -26,10 +27,28 @@ const TREES := [
 	[[-2.2, 0, 10, 2], [-1.1, 2, 11, 12], [0.9, 1, 1, 3], [3.3, 2, 13, 14]],
 	[[-3.3, 2, 10, 11], [-0.9, 1, 0, 2], [1.1, 2, 12, 13], [2.2, 0, 1, 14]],
 ]
+const TIERS := {
+	2: [
+		[[0.0, 0, 10, 11]],
+	],
+	3: [
+		[[-1.15, 1, 10, 11], [0.85, 0, 0, 12]],
+		[[-0.85, 0, 10, 1], [1.15, 1, 11, 12]],
+	],
+	4: [
+		[[-2.3, 1, 10, 11], [0.0, 0, 0, 2], [2.3, 1, 12, 13]],
+		[[-1.6, 0, 10, 1], [0.4, 1, 11, 2], [2.3, 2, 12, 13]],
+	],
+	5: TREES,
+}
 
+var siding_count := SIDINGS
+var switch_count := SWITCHES
 var index := 0
+var cache_key := ""
 var tree: Array
 var root := 0
+var siding_xs: Array[float] = []
 # two for each switch, left one first
 var tracks: Array[Track] = []
 var entry: Track
@@ -40,30 +59,49 @@ var posts: Array[Vector2] = []
 var tower := Vector2.ZERO
 
 
-func _init(number: int) -> void:
-	index = number % TREES.size()
-	tree = TREES[index]
-	for i in SWITCHES:
+func _init(number: int, sidings := SIDINGS) -> void:
+	siding_count = clampi(sidings, MIN_SIDINGS, SIDINGS)
+	switch_count = siding_count - 1
+	var pool: Array = TIERS[siding_count]
+	index = posmod(number, pool.size())
+	cache_key = "%d_%d" % [siding_count, index]
+	tree = pool[index]
+	siding_xs = _siding_positions(siding_count)
+	for i in switch_count:
 		if tree[i][1] == 0:
 			root = i
 		for side in 2:
 			var goal: int = tree[i][2 + side]
 			var start: float = LEVELS[tree[i][1]]
 			if goal >= SIDING:
-				tracks.append(Track.new(tree[i][0], start, siding_x(goal - SIDING), END, BEND))
+				tracks.append(Track.new(tree[i][0], start, siding_xs[goal - SIDING], END, BEND))
 			else:
 				tracks.append(Track.new(tree[i][0], start, tree[goal][0], LEVELS[tree[goal][1]], BEND))
 	entry = Track.new(tree[root][0], JOINED, tree[root][0], LEVELS[0], 1.0)
-	routes.resize(SIDINGS)
+	routes.resize(siding_count)
 	_walk(root, [])
-	for i in SWITCHES:
+	for i in switch_count:
 		posts.append(_find_post(i))
 	# over the side the line does not come in on
-	tower = Vector2(-signf(tree[root][0]) * 5.2, LEVELS[0] + 0.6)
+	var tower_side := -1.0 if tree[root][0] >= 0.0 else 1.0
+	tower = Vector2(tower_side * 5.2, LEVELS[0] + 0.6)
 
 
-static func siding_x(siding: int) -> float:
-	return (siding - (SIDINGS - 1) * 0.5) * PITCH
+static func siding_x(siding: int, count := SIDINGS) -> float:
+	if count == 2:
+		return -PITCH if siding == 0 else PITCH
+	return (siding - (count - 1) * 0.5) * PITCH
+
+
+static func _siding_positions(count: int) -> Array[float]:
+	var xs: Array[float] = []
+	for i in count:
+		xs.append(siding_x(i, count))
+	return xs
+
+
+func siding_pos_x(siding: int) -> float:
+	return siding_xs[siding]
 
 
 func switch_at(i: int) -> Vector2:

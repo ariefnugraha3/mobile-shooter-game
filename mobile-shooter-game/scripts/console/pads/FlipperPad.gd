@@ -9,7 +9,7 @@ const KEY_PULL_SPEED := 0.9
 
 var left := PadButton.round_button("", BUTTON_RADIUS)
 var right := PadButton.round_button("", BUTTON_RADIUS)
-var plunger := NotchLever.new(0)
+var plunger := NotchLever.new(0, 128.0)
 
 var _marks: Array[FlipMark] = []
 var _caption := ControlPad.print_label("PULL")
@@ -59,9 +59,9 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	_is_key_down = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_DOWN)
+	plunger.set_key_state(0, _is_key_down)
 	if _is_key_down and plunger.touch_index < 0:
-		# more than the spring takes back in this frame
-		plunger.value = clampf(plunger.value + delta * (KEY_PULL_SPEED + NotchLever.SPRING_SPEED), 0.0, 1.0)
+		plunger.value = clampf(plunger.value + delta * KEY_PULL_SPEED, 0.0, 1.0)
 
 
 func paint(skin: Dictionary) -> void:
@@ -91,12 +91,12 @@ func press(index: int, at: Vector2) -> void:
 	elif at.x > size.x * (1.0 - SHARE):
 		right.hold(index, true)
 	elif plunger.touch_index < 0:
-		plunger.press(index, at.y)
+		plunger.press(index, at.y - plunger.position.y)
 
 
 func drag(index: int, at: Vector2) -> void:
 	if plunger.touch_index == index:
-		plunger.drag(at.y)
+		plunger.drag(at.y - plunger.position.y)
 
 
 func lift(index: int) -> void:

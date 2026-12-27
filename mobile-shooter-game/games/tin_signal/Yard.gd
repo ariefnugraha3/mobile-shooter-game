@@ -16,6 +16,7 @@ var plan: YardPlan
 
 var _wagons: Array[MeshInstance3D] = []
 var _keys: Array[MeshInstance3D] = []
+var _gantries: Array[MeshInstance3D] = []
 var _engines: Array[MeshInstance3D] = []
 var _boards: Array[MeshInstance3D] = []
 var _bays: Array[MeshInstance3D] = []
@@ -47,7 +48,9 @@ func build() -> void:
 		_wagons.append(_add(null))
 		_keys.append(_add(YardFactory.key()))
 	for i in YardPlan.SIDINGS:
-		_add(YardFactory.gantry()).position = Vector3(YardPlan.siding_x(i), 0, SIGN_Z)
+		var gantry := _add(YardFactory.gantry())
+		gantry.position = Vector3(YardPlan.siding_x(i), 0, SIGN_Z)
+		_gantries.append(gantry)
 		_engines.append(_add(YardFactory.engine()))
 		_bays.append(_add(null))
 		_bays[i].position.x = YardPlan.siding_x(i)
@@ -71,15 +74,30 @@ func open(new_traffic: Traffic, number: int) -> void:
 	plan = traffic.plan
 	position.z = -number * YardPlan.DISTANCE
 	for i in YardPlan.SIDINGS:
-		_shown[i] = traffic.sidings[i].kind
-		_flips[i] = 1.0
-		_dress(i)
+		var active := i < plan.siding_count
+		_gantries[i].visible = active
+		_engines[i].visible = active
+		_bays[i].visible = active
+		_boards[i].visible = active
+		if active:
+			var x := plan.siding_pos_x(i)
+			_gantries[i].position = Vector3(x, 0, SIGN_Z)
+			_bays[i].position.x = x
+			_shown[i] = traffic.sidings[i].kind
+			_flips[i] = 1.0
+			_dress(i)
 	for i in YardPlan.SWITCHES:
-		var at := plan.switch_at(i)
-		_posts[i].position = Vector3(plan.posts[i].x, 0, plan.posts[i].y)
-		for side in 2:
-			_leads[i * 2 + side].mesh = YardFactory.lead(plan, i * 2 + side)
-			_leads[i * 2 + side].position = Vector3(at.x, YardFactory.RAIL_TOP + 0.03, at.y)
+		var active := i < plan.switch_count
+		_posts[i].visible = active
+		if active:
+			var at := plan.switch_at(i)
+			_posts[i].position = Vector3(plan.posts[i].x, 0, plan.posts[i].y)
+			for side in 2:
+				_leads[i * 2 + side].mesh = YardFactory.lead(plan, i * 2 + side)
+				_leads[i * 2 + side].position = Vector3(at.x, YardFactory.RAIL_TOP + 0.03, at.y)
+		else:
+			for side in 2:
+				_leads[i * 2 + side].visible = false
 	_tower.position = Vector3(plan.tower.x, 0, plan.tower.y)
 	for one in _loose:
 		one.left = 0.0
@@ -91,8 +109,9 @@ func open(new_traffic: Traffic, number: int) -> void:
 func step(delta: float, pointed := -1) -> void:
 	_time += delta
 	_show_wagons()
-	for i in YardPlan.SIDINGS:
-		_engines[i].position = Vector3(YardPlan.siding_x(i), 0, ENGINE_Z + traffic.sidings[i].away)
+	for i in plan.siding_count:
+		var x := plan.siding_pos_x(i)
+		_engines[i].position = Vector3(x, 0, ENGINE_Z + traffic.sidings[i].away)
 		_flips[i] = minf(_flips[i] + delta / FLIP_TIME, 1.0)
 		if _shown[i] != traffic.sidings[i].kind and _flips[i] >= 1.0:
 			_flips[i] = 0.0
@@ -101,8 +120,8 @@ func step(delta: float, pointed := -1) -> void:
 			_dress(i)
 		var lean := Basis(Vector3.RIGHT, YardFactory.SIGHT - PI * 0.5)
 		_boards[i].transform = Transform3D(lean * Basis.from_scale(Vector3(1, maxf(absf(cos(_flips[i] * PI)), 0.02), 1)),
-				Vector3(YardPlan.siding_x(i), 1.5, SIGN_Z + 0.06))
-	for i in YardPlan.SWITCHES:
+				Vector3(x, 1.5, SIGN_Z + 0.06))
+	for i in plan.switch_count:
 		_pops[i] = minf(_pops[i] + delta / POP_TIME, 1.0)
 		for side in 2:
 			var lead := _leads[i * 2 + side]

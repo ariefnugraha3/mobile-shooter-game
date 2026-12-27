@@ -1,101 +1,198 @@
 class_name NotchLever
 extends Control
 
-# upright lever. one kind clicks into notches and stays there, more is further up.
-# the other is pulled down against a spring and goes back when the thumb leaves it
+# upright directional buttons with a vertical level bar alongside.
+# stepped kind (notches > 0): UP and DOWN buttons click through levels and stay there.
+# spring kind (notches == 0): one big HOLD button charges value 0..1 and springs back on release.
 
-const SLOT := Vector2(104, 206)
-const GRIP := Vector2(128, 60)
-const SHADOW := 26.0
+const SLOT := Vector2(128, 206)
 const TRAVEL := 66.0
-const PUSH_SPEED := 14.0
+const BAR_WIDTH := 18.0
+const BAR_GAP := 8.0
+const BTN_GAP := 8.0
 const SPRING_SPEED := 7.0
 const EASE := 22.0
-# how much of the way to the next notch the grip gives before it clicks
-const GIVE := 0.3
-
-const RailShader := preload("res://shaders/rail.gdshader")
-const LeverShader := preload("res://shaders/lever.gdshader")
+const REPEAT_DELAY := 0.28
 
 var touch_index := -1
-# how far the thumb goes for each step of the grip, for levers with many notches
 var gear := 1.0
-# 0 for the spring kind
+# 0 for the spring hold-button kind
 var notches := 0
+var hold_start := 0.05
+var hold_speed := 0.90
 var notch: int:
 	get:
-		return roundi(value * notches)
+		return roundi(value * notches) if notches > 0 else 0
 	set(to):
-		value = clampf(float(to) / notches, 0.0, 1.0)
+		if notches > 0:
+			value = clampf(float(to) / notches, 0.0, 1.0)
 # 0 to 1
 var value := 0.0
 
-var _last := 0.0
 var _shown := 0.0
-var _push := 0.0
-var _slot := BakedRect.new()
-var _grip := ColorRect.new()
+var _dir := 0
+var _repeat_left := 0.0
+var _key_dir := 0
+var _key_hold := false
+var _up_btn: PadButton
+var _down_btn: PadButton
+var _up_mark: ArrowMark
+var _down_mark: ArrowMark
+var _meter := Meter.new()
 
 
-func _init(notch_count: int) -> void:
+class ArrowMark extends Control:
+	var dir := Vector2.UP
+	var color := Color.WHITE:
+		set(v):
+			color = v
+			queue_redraw()
+
+	func _init(way: Vector2) -> void:
+		dir = way
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		var mid := size * 0.5
+		var tip := mid + dir * 20.0
+		var back := mid - dir * 14.0
+		var side := Vector2(-dir.y, dir.x) * 24.0
+		draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), color)
+
+
+class Meter extends Control:
+	var owner_lever: NotchLever
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := size.x * 0.5
+		# recessed rounded vertical track
+		draw_rect(Rect2(0.0, r, size.x, size.y - r * 2.0), Color("14161c"))
+		draw_circle(Vector2(r, r), r, Color("14161c"))
+		draw_circle(Vector2(r, size.y - r), r, Color("14161c"))
+		if owner_lever == null:
+			return
+		var ratio := clampf(owner_lever._shown, 0.0, 1.0)
+		var inner_h := size.y - 8.0
+		var fill_h := inner_h * ratio
+		if fill_h > 1.0:
+			var tone := Color("f2b632")
+			if owner_lever.notches == 0:
+				tone = Color("f2b632").lerp(Color("ff5238"), smoothstep(0.45, 0.95, ratio))
+			var y := 4.0 + inner_h - fill_h if owner_lever.notches > 0 else 4.0
+			draw_rect(Rect2(3.0, y, size.x - 6.0, fill_h), tone)
+		if owner_lever.notches > 0:
+			for i in range(1, owner_lever.notches):
+				var ty := 4.0 + inner_h * (1.0 - float(i) / owner_lever.notches)
+				var is_mid := owner_lever.notches % 2 == 0 and i == owner_lever.notches / 2
+				draw_rect(Rect2(2.0, ty - (1.5 if is_mid else 1.0), size.x - 4.0, 3.0 if is_mid else 2.0),
+						Color("efe6ce") if is_mid else Color("2b2e38"))
+
+
+func _init(notch_count: int, total_width := 148.0) -> void:
 	notches = notch_count
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	size = Vector2(GRIP.x, SLOT.y)
-	_slot.shader = RailShader
-	_slot.size = SLOT
-	_slot.position.x = (GRIP.x - SLOT.x) * 0.5
-	_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_slot)
-	_grip.size = GRIP + Vector2.ONE * SHADOW * 2.0
-	_grip.position.x = -SHADOW
-	_grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_grip.material = MaterialFactory.shader(LeverShader, {&"size": _grip.size, &"grip": GRIP, &"upright": true})
-	add_child(_grip)
-	_place()
+	size = Vector2(total_width, SLOT.y)
+	_meter.owner_lever = self
+	_meter.position = Vector2(0.0, 4.0)
+	_meter.size = Vector2(BAR_WIDTH, size.y - 8.0)
+	add_child(_meter)
+
+	var btn_x := BAR_WIDTH + BAR_GAP
+	var btn_w := size.x - btn_x
+	if notches > 0:
+		var btn_h := (size.y - 6.0 - BTN_GAP) * 0.5
+		_up_btn = PadButton.pedal(Vector2(btn_w, btn_h))
+		_up_btn.position = Vector2(btn_x, 3.0)
+		_up_mark = ArrowMark.new(Vector2.UP)
+		_up_btn.add_child(_up_mark)
+		add_child(_up_btn)
+
+		_down_btn = PadButton.pedal(Vector2(btn_w, btn_h))
+		_down_btn.position = Vector2(btn_x, 3.0 + btn_h + BTN_GAP)
+		_down_mark = ArrowMark.new(Vector2.DOWN)
+		_down_btn.add_child(_down_mark)
+		add_child(_down_btn)
+	else:
+		_down_btn = PadButton.pedal(Vector2(btn_w, size.y - 6.0))
+		_down_btn.position = Vector2(btn_x, 3.0)
+		_down_mark = ArrowMark.new(Vector2.DOWN)
+		_down_btn.add_child(_down_mark)
+		add_child(_down_btn)
 
 
 func _process(delta: float) -> void:
-	var target := value
 	if notches > 0:
-		target = lerpf(float(notch) / notches, value, GIVE)
-	elif touch_index < 0:
-		value = move_toward(value, 0.0, delta * SPRING_SPEED)
+		if touch_index >= 0 and _dir != 0:
+			_repeat_left -= delta
+			if _repeat_left <= 0.0:
+				notch += _dir
+				_repeat_left = _repeat_rate()
+		_up_btn.hold(PadButton.KEYBOARD, (touch_index >= 0 and _dir > 0) or _key_dir > 0)
+		_down_btn.hold(PadButton.KEYBOARD, (touch_index >= 0 and _dir < 0) or _key_dir < 0)
+	else:
+		if touch_index >= 0:
+			value = clampf(maxf(value, hold_start) + delta * hold_speed, 0.0, 1.0)
+		elif not _key_hold:
+			value = move_toward(value, 0.0, delta * SPRING_SPEED)
+		_down_btn.hold(PadButton.KEYBOARD, touch_index >= 0 or _key_hold)
+	var target := float(notch) / notches if notches > 0 else value
 	if _shown != target:
 		_shown = lerpf(_shown, target, 1.0 - exp(-delta * EASE))
 		if absf(_shown - target) < 0.002:
 			_shown = target
-		_place()
-	var push := float(touch_index >= 0)
-	if _push != push:
-		_push = move_toward(_push, push, delta * PUSH_SPEED)
-		(_grip.material as ShaderMaterial).set_shader_parameter(&"push", _push)
+		_meter.queue_redraw()
+
+
+func set_key_state(dir: int, held := false) -> void:
+	_key_dir = dir
+	_key_hold = held
 
 
 func paint(shell: Color, grip: Color) -> void:
-	_slot.set_uniforms({&"shell": shell, &"upright": true, &"middle_tick": notches % 2 == 0,
-			&"tick_gap": TRAVEL * 2.0 / notches if notches > 0 else TRAVEL / 3.0})
-	(_grip.material as ShaderMaterial).set_shader_parameter(&"color", grip)
+	var ink := PadButton.ink_on(grip)
+	if _up_btn:
+		_up_btn.paint(grip, shell)
+		_up_mark.color = ink
+	_down_btn.paint(grip, shell)
+	_down_mark.color = ink
+	_meter.queue_redraw()
 
 
-# the grip follows the thumb from wherever it was put down, y is measured on this control
+# y is measured in local coordinates of this control
 func press(index: int, y: float) -> void:
 	touch_index = index
-	_last = y
+	if notches > 0:
+		_dir = 1 if y < size.y * 0.5 else -1
+		notch += _dir
+		_repeat_left = REPEAT_DELAY
+	else:
+		value = maxf(value, hold_start)
 
 
 func drag(y: float) -> void:
-	var moved := (y - _last) / (TRAVEL * 2.0 * gear)
-	_last = y
-	# past the end nothing adds up, so going back works at once
-	value = clampf(value + (-moved if notches > 0 else moved), 0.0, 1.0)
+	if notches <= 0:
+		return
+	var next := 1 if y < size.y * 0.5 else -1
+	if next != _dir:
+		_dir = next
+		notch += _dir
+		_repeat_left = REPEAT_DELAY
 
 
 func release() -> void:
 	touch_index = -1
+	_dir = 0
+	_repeat_left = 0.0
+	if _up_btn:
+		_up_btn.release()
+	_down_btn.release()
 	if notches > 0:
 		value = float(notch) / notches
 
 
-func _place() -> void:
-	var down := _shown * 2.0 - 1.0
-	_grip.position.y = (size.y - _grip.size.y) * 0.5 + (-down if notches > 0 else down) * TRAVEL
+func _repeat_rate() -> float:
+	return 0.10 if notches >= 8 else 0.17

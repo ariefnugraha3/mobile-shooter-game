@@ -46,7 +46,7 @@ func _init() -> void:
 		entry[0].add_child(mark)
 		_marks.append(mark)
 	_caption.size.x = 160.0
-	_caption.position = Vector2((guard.size.x - 160.0) * 0.5, guard.size.y + 10.0)
+	_caption.position = Vector2((guard.size.x - 160.0) * 0.5, guard.size.y + 6.0)
 	guard.add_child(_caption)
 	parts = [left, guard, right]
 	for part in parts:
@@ -93,4 +93,4 @@ func lift(index: int) -> void:
 func _arrange() -> void:
 	left.position = Vector2(left_x(0.143), size.y * 0.5 + 12.0) - left.size * 0.5
 	right.position = Vector2(right_x(0.857), size.y * 0.5 + 12.0) - right.size * 0.5
-	guard.position = (size - guard.size) * 0.5 + Vector2(0, 8.0)
+	guard.position = (size - guard.size) * 0.5 + Vector2(0, 4.0)
