@@ -7,6 +7,8 @@ var right := TouchStick.new("AIM / FIRE")
 
 func _init() -> void:
 	super()
+	left.side = -1
+	right.side = 1
 	right.has_arrows = false
 	for stick: TouchStick in [left, right]:
 		stick.anchor_left = 0.0 if stick == left else 0.5

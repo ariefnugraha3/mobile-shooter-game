@@ -5,8 +5,10 @@ extends Node
 # cartridge at a time. the shelf where games are picked is a cartridge too
 
 signal pad_changed
+signal cartridge_changed(id: StringName)
+signal language_changed
 
-const FADE_TIME := 0.24
+const FADE_TIME := 0.20
 
 var save: SaveData
 var cartridge: Cartridge
@@ -16,18 +18,21 @@ var shop := Shop.new()
 var breaks := AdBreaks.new()
 
 var _offer: Offer
-# an ad or the offer lies over the game
+var _guide: GameGuide
+# an ad, the offer or the manual lies over the game
 var _is_held := false
 
 @onready var audio: AudioSynth = %AudioSynth
 @onready var screen: PsxScreen = %SubViewportContainer
 @onready var picture: SubViewport = %SubViewport
 @onready var _deck: Control = %ControlDeck
+@onready var _shutter: DeckShutter = %DeckShutter
 
 
 func _ready() -> void:
 	if save == null:
 		save = SaveData.new()
+	Loc.set_language(save.language)
 	Engine.physics_ticks_per_second = tick_rate(DisplayServer.screen_get_refresh_rate())
 	audio.build()
 	audio.set_muted(save.muted)
@@ -36,7 +41,10 @@ func _ready() -> void:
 	save.recorded.connect(breaks.run_ended)
 	_offer = Offer.new(shop)
 	_offer.closed.connect(_hold.bind(false))
+	_guide = GameGuide.new(self)
+	_guide.closed.connect(_hold.bind(false))
 	_plug_in(Cartridges.HOME)
+	picture.add_child(_guide)
 	picture.add_child(_offer)
 
 
@@ -62,6 +70,9 @@ func _notification(what: int) -> void:
 
 
 func press_start() -> void:
+	if _guide.visible:
+		_guide.close()
+		return
 	if not is_swapping and not _is_held:
 		begin(cartridge.press_start)
 
@@ -88,10 +99,20 @@ func show_offer() -> void:
 		_offer.open()
 
 
+func show_guide(game_id := cartridge.id) -> void:
+	if not is_swapping and not _is_held and GameGuides.has(game_id):
+		audio.play(&"move")
+		_hold(true)
+		_guide.open(game_id)
+
+
 # one step back: out of the action, then to the shelf, then out of the app
 func go_back() -> void:
 	if _offer.visible:
 		_offer.close()
+		return
+	if _guide.visible:
+		_guide.close()
 		return
 	if is_swapping or _is_held or cartridge.go_back():
 		return
@@ -116,19 +137,45 @@ func insert(id: StringName) -> void:
 	audio.stop_loops()
 	audio.play(&"insert")
 	cartridge.process_mode = Node.PROCESS_MODE_DISABLED
+	_deck.clip_contents = true
 	pad.leave()
-	await _fade(0.0, 1.0)
+	_fade(0.0, 1.0)
+	await _shutter.close(audio)
+	_shutter.shift(audio)
 	_plug_in(id)
-	pad.enter()
+	pad.prepare_enter()
 	await _warm_up()
-	is_swapping = false
+	await get_tree().create_timer(0.05).timeout
 	_fade(1.0, 0.0)
+	_shutter.open(audio)
+	await get_tree().create_timer(0.03).timeout
+	await pad.enter()
+	if _shutter.visible:
+		await _shutter.opened
+	audio.play(&"latch", 0.96)
+	_deck.clip_contents = false
+	is_swapping = false
 
 
 func toggle_mute() -> void:
 	save.muted = not save.muted
 	save.write()
 	audio.set_muted(save.muted)
+
+
+func set_language(code: StringName) -> void:
+	Loc.set_language(code)
+	if save.language == Loc.current:
+		return
+	save.language = Loc.current
+	save.write()
+	if pad != null:
+		pad.relabel()
+	language_changed.emit()
+
+
+func next_language() -> void:
+	set_language(Loc.next_language())
 
 
 # red frame around the playfield
@@ -153,16 +200,25 @@ func _plug_in(id: StringName) -> void:
 	set_hurt(0.0)
 	var info := Cartridges.find(id)
 	pad = info.pad.new()
-	pad.pills.assign([%SelectPill, %StartPill])
+	pad.pills.assign([%StartPill])
 	_deck.add_child(pad)
 	_deck.move_child(pad, 0)
-	(_deck.get_node(^"SpeakerL") as Control).visible = not pad.takes_corner
+	pad.corners_changed.connect(_sync_speakers)
+	_sync_speakers()
 	pad_changed.emit()
 	cartridge = (load(info.scene) as PackedScene).instantiate()
 	cartridge.console = self
 	cartridge.id = id
 	picture.add_child(cartridge)
 	picture.move_child(cartridge, 0)
+	cartridge_changed.emit(id)
+
+
+func _sync_speakers() -> void:
+	if pad == null:
+		return
+	(_deck.get_node(^"SpeakerL") as Control).visible = not pad.takes_corner
+	(_deck.get_node(^"SpeakerR") as Control).visible = not pad.takes_right_corner
 
 
 # a shader compiles when it is first drawn, which would freeze the first shot of a

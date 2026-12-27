@@ -6,7 +6,11 @@ extends Cartridge
 signal picked(index: int)
 signal booting
 signal booted
+signal settings_changed
 
+enum SettingsPage { NONE, LIST, REMOVE_ADS, CREDITS }
+
+const SETTINGS_COUNT := 5
 const BOOT_TIME := 1.7
 const LAUNCH_TIME := 0.42
 const FOV := 20.0
@@ -30,6 +34,11 @@ static var games: Array[Dictionary] = Cartridges.GAMES
 
 var index := 0
 var is_booting := false
+var settings_page := SettingsPage.NONE
+var settings_index := 0
+var is_settings_open: bool:
+	get:
+		return settings_page != SettingsPage.NONE
 
 var _column := 0
 var _is_launching := false
@@ -60,14 +69,13 @@ func _ready() -> void:
 	_column = index % Shelf.COLUMNS
 	_shelf.build(games)
 	_lock()
-	console.shop.changed.connect(_lock)
+	console.shop.changed.connect(_on_shop_changed)
 	_shelf.chosen = index
 	_shelf.settle()
-	pad.a.set_caption("PLAY")
-	pad.b.set_caption("SOUND")
-	pad.a.tapped.connect(press_start)
-	pad.b.tapped.connect(_on_b)
-	pad.cross.tapped.connect(move)
+	pad.start.tapped.connect(_on_start_button)
+	pad.ok.tapped.connect(settings_ok)
+	pad.back.tapped.connect(settings_back)
+	pad.cross.tapped.connect(_on_cross)
 	console.picture.size_changed.connect(_fit_camera)
 	_hud.resized.connect(_fit_camera)
 	_fit_camera()
@@ -82,7 +90,7 @@ func _process(delta: float) -> void:
 	_held = to
 	if _held_time > REPEAT_AFTER:
 		_held_time -= REPEAT_EVERY
-		move(to)
+		_on_cross(to)
 	_shelf.step(delta)
 	if not _is_dragging:
 		_height = lerpf(_height, _rest_height(), 1.0 - exp(-delta * GLIDE))
@@ -104,11 +112,94 @@ func _unhandled_input(event: InputEvent) -> void:
 			move(Vector2i.UP if event.button_index == MOUSE_BUTTON_WHEEL_UP else Vector2i.DOWN)
 
 
+# top shell pill on the main menu is SETTINGS (or skips boot splash)
 func press_start() -> void:
 	if is_booting:
 		_finish_boot()
+	elif is_settings_open:
+		close_settings()
 	else:
-		launch()
+		open_settings()
+
+
+func go_back() -> bool:
+	if is_settings_open:
+		settings_back()
+		return true
+	return false
+
+
+func open_settings() -> void:
+	if is_booting or _is_launching or is_settings_open:
+		return
+	_finger = NOBODY
+	_is_dragging = false
+	settings_page = SettingsPage.LIST
+	settings_index = 0
+	console.audio.play(&"latch", 1.15)
+	pad.set_mode(ButtonPad.Mode.SETTINGS)
+	settings_changed.emit()
+
+
+func close_settings() -> void:
+	if not is_settings_open:
+		return
+	settings_page = SettingsPage.NONE
+	console.audio.play(&"latch", 0.9)
+	pad.set_mode(ButtonPad.Mode.SHELF)
+	settings_changed.emit()
+
+
+func select_setting(row: int) -> void:
+	if settings_page != SettingsPage.LIST:
+		return
+	settings_index = clampi(row, 0, SETTINGS_COUNT - 1)
+	settings_ok()
+
+
+func settings_ok() -> void:
+	match settings_page:
+		SettingsPage.LIST:
+			match settings_index:
+				0:
+					_hud.toggle_sound()
+					console.audio.play(&"move")
+					settings_changed.emit()
+				1:
+					(console.owner as ConsoleLayout).next_skin()
+					settings_changed.emit()
+				2:
+					console.next_language()
+					console.audio.play(&"move")
+					settings_changed.emit()
+				3:
+					if console.shop.is_owned:
+						console.audio.play(&"move")
+						return
+					settings_page = SettingsPage.REMOVE_ADS
+					console.audio.play(&"move")
+					settings_changed.emit()
+				4:
+					settings_page = SettingsPage.CREDITS
+					console.audio.play(&"move")
+					settings_changed.emit()
+		SettingsPage.REMOVE_ADS:
+			if not console.shop.is_owned:
+				console.shop.buy()
+		SettingsPage.CREDITS:
+			settings_page = SettingsPage.LIST
+			console.audio.play(&"move")
+			settings_changed.emit()
+
+
+func settings_back() -> void:
+	match settings_page:
+		SettingsPage.REMOVE_ADS, SettingsPage.CREDITS:
+			settings_page = SettingsPage.LIST
+			console.audio.play(&"move")
+			settings_changed.emit()
+		SettingsPage.LIST:
+			close_settings()
 
 
 func suspend() -> void:
@@ -121,7 +212,7 @@ func move(by: Vector2i) -> void:
 
 
 func choose(to: int, sets_column := true) -> void:
-	if is_booting or _is_launching or to == index:
+	if is_booting or _is_launching or is_settings_open or to == index:
 		return
 	index = to
 	if sets_column:
@@ -133,7 +224,7 @@ func choose(to: int, sets_column := true) -> void:
 
 # the cartridge drops into the console, then the console switches to it
 func launch() -> void:
-	if is_booting or _is_launching or console.is_swapping:
+	if is_booting or _is_launching or is_settings_open or console.is_swapping:
 		return
 	_is_launching = true
 	_shelf.take_out(LAUNCH_TIME).finished.connect(console.insert.bind(games[index].id))
@@ -150,6 +241,8 @@ func can_scroll() -> bool:
 
 
 func _touch(finger: int, at: Vector2, is_down: bool) -> void:
+	if is_settings_open:
+		return
 	if is_down:
 		var free := _hud.free_space()
 		if _finger != NOBODY or is_booting or _is_launching or at.y < free.x or at.y > free.y:
@@ -193,14 +286,38 @@ func _move_rows(by: int) -> void:
 	choose(mini(row * Shelf.COLUMNS + _column, games.size() - 1), false)
 
 
+func _on_start_button() -> void:
+	if is_booting:
+		_finish_boot()
+	elif not is_settings_open:
+		launch()
+
+
+func _on_cross(by: Vector2i) -> void:
+	if not is_settings_open:
+		move(by)
+		return
+	if settings_page != SettingsPage.LIST:
+		return
+	if by.y != 0:
+		settings_index = posmod(settings_index + by.y, SETTINGS_COUNT)
+		console.audio.play(&"move")
+		settings_changed.emit()
+	elif by.x != 0 and settings_index in [0, 1, 2]:
+		settings_ok()
+
+
+func _on_shop_changed() -> void:
+	_lock()
+	if settings_page == SettingsPage.REMOVE_ADS and console.shop.is_owned:
+		settings_page = SettingsPage.LIST
+	if is_settings_open:
+		settings_changed.emit()
+
+
 func _lock() -> void:
 	for i in games.size():
 		_shelf.set_locked(i, is_locked(games[i]))
-
-
-func _on_b() -> void:
-	if not is_booting:
-		_hud.toggle_sound()
 
 
 func _boot() -> void:

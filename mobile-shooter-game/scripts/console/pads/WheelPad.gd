@@ -62,8 +62,8 @@ func _step_on(index: int, at: Vector2) -> void:
 
 
 func _arrange() -> void:
-	wheel.position = Vector2(size.x * 0.25, size.y * 0.5 + 8.0) - wheel.size * 0.5
-	var middle := size.x * 0.75
+	wheel.position = Vector2(left_x(0.25), size.y * 0.5 + 8.0) - wheel.size * 0.5
+	var middle := right_x(0.75)
 	var floor_y := size.y * 0.5 + 102.0
 	brake.position = Vector2(middle - 8.0 - brake.size.x, floor_y - brake.size.y)
 	gas.position = Vector2(middle + 8.0, floor_y - gas.size.y)

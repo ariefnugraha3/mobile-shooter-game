@@ -75,5 +75,5 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	lever.position = Vector2(size.x * 0.25, size.y * 0.5 + 4.0) - lever.size * 0.5
-	drop.position = Vector2(size.x * 0.75, size.y * 0.5 + 6.0) - drop.size * 0.5
+	lever.position = Vector2(left_x(0.25), size.y * 0.5 + 4.0) - lever.size * 0.5
+	drop.position = Vector2(right_x(0.75), size.y * 0.5 + 6.0) - drop.size * 0.5

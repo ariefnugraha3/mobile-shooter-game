@@ -14,6 +14,7 @@ var _was_down := false
 func _init() -> void:
 	super()
 	power.gear = 1.5
+	stick.side = 1
 	stick.anchor_left = 0.5
 	stick.anchor_right = 1.0
 	stick.anchor_bottom = 1.0
@@ -77,4 +78,4 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	power.position = Vector2(size.x * 0.24 - power.size.x * 0.5, size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 4.0)
+	power.position = Vector2(left_x(0.24) - power.size.x * 0.5, size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 4.0)

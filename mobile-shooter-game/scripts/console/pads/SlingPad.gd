@@ -86,6 +86,16 @@ func _arrange() -> void:
 	for i in keys.size():
 		keys[i].fit(Vector2(KEY_WIDTH, tall))
 		keys[i].position = Vector2(EDGE, from + i * (tall + GAP))
-	# room for its caption on the right
+	# on wide tablets the sling hugs the right edge and its caption tucks beside it
 	var left := EDGE + KEY_WIDTH + BESIDE
-	sling.position = Vector2(left + maxf(size.x - 90.0 - left - sling.size.x, 0.0) * 0.6, (TOP + size.y - BOTTOM) * 0.5 - sling.size.y * 0.5)
+	var wide := size.x >= left + 96.0 + sling.size.x + EDGE
+	var y := (TOP + size.y - BOTTOM) * 0.5 - sling.size.y * 0.5
+	if wide:
+		sling.position = Vector2(size.x - EDGE - sling.size.x, y)
+		_caption.position = Vector2(-96.0, 74.0)
+	else:
+		sling.position = Vector2(left + maxf(size.x - 90.0 - left - sling.size.x, 0.0) * 0.6, y)
+		_caption.position = Vector2(SlingShot.AREA.x, 74.0)
+	if takes_right_corner != wide:
+		takes_right_corner = wide
+		corners_changed.emit()

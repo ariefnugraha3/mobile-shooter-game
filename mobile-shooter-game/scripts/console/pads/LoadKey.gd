@@ -72,7 +72,7 @@ func _init(load := Siege.Load.BOULDER, word := "", shortcut := KEY_NONE) -> void
 	_cap.set_uniforms({&"corner": 12.0})
 	_art = Picture.new(load)
 	_cap.add_child(_art)
-	_word.text = word
+	ControlPad.set_print_text(_word, word)
 	_word.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_word.add_theme_color_override("font_color", INK)
 	_cap.add_child(_word)

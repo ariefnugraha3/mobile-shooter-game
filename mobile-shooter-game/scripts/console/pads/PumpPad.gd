@@ -83,7 +83,7 @@ func _step_on(index: int, at: Vector2) -> void:
 
 
 func _arrange() -> void:
-	lever.position = Vector2(size.x * 0.25, size.y * 0.5 + 4.0) - lever.size * 0.5
-	var middle := Vector2(size.x * 0.75, size.y * 0.5 + 8.0)
+	lever.position = Vector2(left_x(0.25), size.y * 0.5 + 4.0) - lever.size * 0.5
+	var middle := Vector2(right_x(0.75), size.y * 0.5 + 8.0)
 	left.position = middle + Vector2(-PEDAL_GAP * 0.5, 0) - PEDAL * 0.5
 	right.position = middle + Vector2(PEDAL_GAP * 0.5, 0) - PEDAL * 0.5

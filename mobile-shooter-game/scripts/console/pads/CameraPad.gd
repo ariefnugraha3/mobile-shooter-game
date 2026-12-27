@@ -90,9 +90,10 @@ func take() -> Vector2:
 
 
 func press(index: int, at: Vector2) -> void:
+	var zoom_split := (_pane.position.x + PANE.x + _wheel.position.x) * 0.5
 	if at.x > shutter.position.x + 8.0:
 		shutter.hold(index, true)
-	elif at.x > _wheel.position.x - 12.0:
+	elif at.x > zoom_split:
 		if _roller < 0:
 			_roller = index
 			_roll = at.y
@@ -137,7 +138,7 @@ func _tint(part: ColorRect, key: StringName, value: Variant) -> void:
 func _arrange() -> void:
 	var middle := 46.0 + (size.y - 46.0) * 0.5
 	_pane.position = Vector2(18.0, middle - PANE.y * 0.5 - 1.0)
-	_wheel.position = Vector2(size.x * 0.5 + 24.0, middle - WHEEL.y * 0.5 - 14.0)
+	_wheel.position = Vector2(right_x(0.5) + 24.0, middle - WHEEL.y * 0.5 - 14.0)
 	shutter.position = Vector2(size.x - 24.0 - shutter.size.x, middle - 26.0 - shutter.size.y * 0.5)
 	_prints[0].position = Vector2(_wheel.position.x + WHEEL.x * 0.5 - 70.0, _wheel.position.y + WHEEL.y + 2.0)
 	_prints[1].position = Vector2(shutter.position.x + shutter.size.x * 0.5 - 70.0, shutter.position.y + shutter.size.y - 8.0)

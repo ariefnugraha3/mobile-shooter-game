@@ -76,5 +76,5 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	dial.position = Vector2(size.x * 0.25 + 4.0, size.y * 0.5 + 20.0) - dial.size * 0.5
-	hide_button.position = Vector2(size.x * 0.75, size.y * 0.5 + 6.0) - hide_button.size * 0.5
+	dial.position = Vector2(left_x(0.25) + 4.0, size.y * 0.5 + 20.0) - dial.size * 0.5
+	hide_button.position = Vector2(right_x(0.75), size.y * 0.5 + 6.0) - hide_button.size * 0.5

@@ -135,14 +135,15 @@ func _build_overlay() -> void:
 	_make_dim()
 	var menu := _add_panel(&"menu")
 	menu.alignment = BoxContainer.ALIGNMENT_BEGIN
-	menu.offset_top = 14.0
-	menu.offset_bottom = -8.0
-	menu.add_theme_constant_override("separation", 7)
+	menu.offset_top = 10.0
+	menu.offset_bottom = -6.0
+	menu.add_theme_constant_override("separation", 5)
 	menu.add_child(UiStyle.label("TIN", 4))
-	menu.add_child(UiStyle.label("BEAT", 6, UiStyle.AMBER))
+	menu.add_child(UiStyle.label("BEAT", 4, UiStyle.AMBER))
 	_best = UiStyle.label("", 2, UiStyle.INK_DIM)
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
+	_add_guide_button(menu)
 	var hint := "STRIKE THE DRUMS\nAS THE PINS ARRIVE"
 	if not OS.has_feature("mobile"):
 		hint = "D F J K STRIKE\nTHE FOUR DRUMS"
@@ -160,6 +161,7 @@ func _build_overlay() -> void:
 	var pause := _add_panel(&"pause")
 	pause.add_child(UiStyle.label("PAUSED", 4))
 	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_guide_button(pause)
 	_add_sound_button(pause)
 	_add_eject_button(pause)
 

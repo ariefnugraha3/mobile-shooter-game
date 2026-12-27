@@ -145,7 +145,9 @@ func show_jack(jack: int, cord: int, lamp: Lamp) -> void:
 
 
 func middle(jack: int) -> Vector2:
-	return Vector2(size.x * 0.5 + (jack % COLUMNS - (COLUMNS - 1) * 0.5) * GAP.x, size.y - 14.0 - AREA.y * 0.5 - (1 - jack / COLUMNS) * GAP.y)
+	var col := jack % COLUMNS
+	var anchor := left_x(0.5) if col < 2 else right_x(0.5)
+	return Vector2(anchor + (col - (COLUMNS - 1) * 0.5) * GAP.x, size.y - 14.0 - AREA.y * 0.5 - (1 - jack / COLUMNS) * GAP.y)
 
 
 # -1 if it is too far from all of them

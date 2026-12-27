@@ -47,5 +47,6 @@ func lift(index: int) -> void:
 
 func _arrange() -> void:
 	grip.position = Vector2((size.x - grip.size.x) * 0.5, 46.0 + maxf(size.y - 46.0 - 44.0 - grip.size.y, 0.0) * 0.5)
-	for i in 2:
-		_prints[i].position = Vector2(size.x * (0.31 if i == 0 else 0.69) - SIDE_PRINT * 0.5, grip.position.y + grip.size.y + 8.0)
+	var spread := minf(size.x, PHONE_WIDTH) * 0.19
+	_prints[0].position = Vector2(size.x * 0.5 - spread - SIDE_PRINT * 0.5, grip.position.y + grip.size.y + 8.0)
+	_prints[1].position = Vector2(size.x * 0.5 + spread - SIDE_PRINT * 0.5, grip.position.y + grip.size.y + 8.0)

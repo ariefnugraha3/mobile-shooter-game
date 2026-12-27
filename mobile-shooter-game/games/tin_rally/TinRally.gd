@@ -6,11 +6,11 @@ extends Cartridge
 signal state_changed(state: State)
 signal pause_changed(paused: bool)
 signal counted(number: int)
-signal gate_passed(seconds: int)
+signal gate_passed(seconds: int, repaired: bool)
 signal near_missed(points: int)
 signal crashed
 
-enum State { MENU, COUNTDOWN, RACING, COASTING, OVER }
+enum State { MENU, COUNTDOWN, RACING, COASTING, WRECKED, OVER }
 
 const MAX_DELTA := 0.05
 const TOP_SPEED := 46.0
@@ -26,6 +26,9 @@ const WALL := 10.0
 const KMH := 4.0
 
 const START_TIME := 30.0
+const MAX_HP := 5
+const WRECK_TIME := 1.15
+const WRECK_DRAG := 28.0
 const GATE_GAP := 800.0
 # average speed the clock asks for, first gate and in the long run. the second is
 # more than traffic ever allows, so every run ends
@@ -54,6 +57,8 @@ var x := 0.0
 var speed := 0.0
 var yaw := 0.0
 var time_left := START_TIME
+var hp := MAX_HP
+var is_wrecked := false
 var gates := 0
 var misses := 0
 var bonus := 0
@@ -70,6 +75,9 @@ var _chain_left := 0.0
 var _ease_in_left := 0.0
 var _trauma := 0.0
 var _dust_left := 0.0
+var _smoke_left := 0.0
+var _wreck_left := 0.0
+var _clean_leg := true
 var _camera_x := 0.0
 var _traffic: ObjectPool
 var _backdrop := MeshInstance3D.new()
@@ -126,12 +134,18 @@ func step(delta: float) -> void:
 	if state == State.COUNTDOWN:
 		_count_down(delta)
 		return
+	if state == State.WRECKED:
+		_step_wrecked(delta)
+		return
 	elapsed += delta
 	var is_out := state == State.COASTING
 	_drive(delta, pad.wheel.value, pad.gas.is_held and not is_out, pad.brake.is_held)
 	_move_world(delta)
 	_meet_traffic(delta)
+	if state == State.WRECKED:
+		return
 	_pass_gate()
+	_emit_damage_smoke(delta)
 	_hum()
 	if is_out:
 		if speed < 1.0:
@@ -227,6 +241,8 @@ func _reset() -> void:
 	yaw = 0.0
 	speed = 0.0
 	time_left = START_TIME
+	hp = MAX_HP
+	is_wrecked = false
 	gates = 0
 	misses = 0
 	bonus = 0
@@ -239,7 +255,11 @@ func _reset() -> void:
 	_chain_left = 0.0
 	_ease_in_left = 0.0
 	_trauma = 0.0
+	_smoke_left = 0.0
+	_wreck_left = 0.0
+	_clean_leg = true
 	_camera_x = 0.0
+	car.repair()
 	_move_world(0.0)
 
 
@@ -280,7 +300,8 @@ func _drive(delta: float, steer: float, gas: bool, brake: bool) -> void:
 	distance += speed * cos(yaw) / (1.0 - curve * x) * delta
 
 	var bump := 1.0 if is_off_road() else 0.0
-	car.pose(steer, speed, (speed - before) / maxf(delta, 0.001) * -0.06, brake, bump * minf(speed / 10.0, 1.0), delta)
+	var rattle := 1.0 if state != State.MENU and hp == 1 else 0.0
+	car.pose(steer, speed, (speed - before) / maxf(delta, 0.001) * -0.06, brake, bump * minf(speed / 10.0, 1.0), delta, rattle)
 	_dust_left -= delta
 	if bump > 0.0 and speed > 5.0 and _dust_left <= 0.0:
 		_dust_left = 0.07
@@ -386,10 +407,64 @@ func _crash(other: TrafficCar) -> void:
 	speed = minf(speed * 0.3, other.speed * 0.5)
 	x = clampf(x - side * 0.5, -WALL, WALL)
 	_chain = 0
+	_clean_leg = false
+	hp = maxi(hp - 1, 0)
+	car.flash()
+	crashed.emit()
+	if hp <= 0:
+		_wreck(side)
+		return
 	_trauma = 1.0
 	vfx.burst(track.at(other.s, (other.x + x) * 0.5, 0.9), Color("ffd27a"), 1.3)
 	audio.play(&"crash")
-	crashed.emit()
+
+
+func _wreck(side: float) -> void:
+	is_wrecked = true
+	_wreck_left = WRECK_TIME
+	_trauma = 1.35
+	audio.stop_loops()
+	audio.play(&"explosion")
+	car.wreck(side)
+	var at := track.at(distance, x, 0.9)
+	vfx.burst(at, Color("2f6f8f"), 1.6)
+	vfx.burst(at + Vector3(0, 0.3, 0), Color("ffd27a"), 1.5)
+	vfx.burst(at + Vector3(0, 0.5, 0), Color("464a50"), 1.8)
+	_set_state(State.WRECKED)
+
+
+func _step_wrecked(delta: float) -> void:
+	speed = maxf(speed - WRECK_DRAG * delta, 0.0)
+	var curve := track.curve(distance)
+	distance += speed * cos(yaw) / (1.0 - curve * x) * delta
+	car.pose(0.0, speed, 0.0, false, 0.0, delta)
+	_move_world(delta)
+	for i in range(_traffic.active.size() - 1, -1, -1):
+		var other: TrafficCar = _traffic.active[i]
+		if not other.step(delta):
+			_traffic.release(other)
+	_smoke_left -= delta
+	if _smoke_left <= 0.0:
+		_smoke_left = 0.09
+		vfx.spark(car.global_transform * Vector3(randf_range(-0.4, 0.4), 0.9, -1.2), Color("3c4046"), 2.4)
+		vfx.spark(car.global_transform * Vector3(randf_range(-0.3, 0.3), 0.8, -1.1), Color("ffb830"), 1.4)
+	_wreck_left -= delta
+	if _wreck_left <= 0.0:
+		audio.play(&"game_over")
+		_end_run()
+
+
+func _emit_damage_smoke(delta: float) -> void:
+	if hp > 2:
+		return
+	_smoke_left -= delta
+	if _smoke_left > 0.0:
+		return
+	_smoke_left = 0.07 if hp == 1 else 0.14
+	var hood := car.global_transform * Vector3(randf_range(-0.35, 0.35), 0.85, -1.25)
+	vfx.spark(hood, Color("464a50"), 2.0 if hp == 1 else 1.5)
+	if hp == 1 and randf() < 0.45:
+		vfx.spark(hood, Color("ffb830"), 1.2)
 
 
 func _near_miss() -> void:
@@ -408,10 +483,14 @@ func _pass_gate() -> void:
 	gates += 1
 	var seconds := gate_time(gates)
 	time_left += seconds
+	var repaired := _clean_leg and hp < MAX_HP
+	if repaired:
+		hp += 1
+	_clean_leg = true
 	_gate_at += GATE_GAP
 	road.travel()
 	audio.play(&"upgrade")
-	gate_passed.emit(roundi(seconds))
+	gate_passed.emit(roundi(seconds), repaired)
 	if state == State.COASTING:
 		_set_state(State.RACING)
 

@@ -6,11 +6,11 @@ var _tween: Tween
 
 
 func _ready() -> void:
-	touch_margin = 16.0
+	touch_margin = 14.0
 	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	_cap.size = Vector2(size.x, 24)
-	_cap.position = (size - _cap.size) * 0.5
+	_cap.size = size
+	_cap.position = Vector2.ZERO
 	_cap.pivot_offset = _cap.size * 0.5
 	_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cap)
@@ -18,7 +18,8 @@ func _ready() -> void:
 
 
 func paint(color: Color) -> void:
-	var style := UiStyle.box(color, 12)
+	var radius := int(roundf(size.y * 0.5))
+	var style := UiStyle.box(color, radius)
 	style.corner_detail = 12
 	style.shadow_color = Color(0, 0, 0, 0.45)
 	style.shadow_size = 4

@@ -2,11 +2,19 @@ class_name RallyHud
 extends GameHud
 
 const POPUP_TIME := 0.9
+const CAR_PIP := [
+	"..##..",
+	".####.",
+	"######",
+	"#o##o#",
+]
 
 var _score: Label
 var _gate_bar: MeterBar
 var _place: Label
 var _time: Label
+var _hp_pips: PipRow
+var _hp_label: Label
 var _speed: Label
 var _speed_bar: MeterBar
 var _popup: Label
@@ -26,7 +34,8 @@ func _ready() -> void:
 	_game.state_changed.connect(_on_state_changed)
 	_game.pause_changed.connect(func(_paused: bool) -> void: _refresh_panels())
 	_game.counted.connect(func(number: int) -> void: _show_banner(str(number) if number > 0 else "GO!"))
-	_game.gate_passed.connect(func(seconds: int) -> void: _show_banner("CHECKPOINT\n+%d SEC" % seconds))
+	_game.gate_passed.connect(func(seconds: int, repaired: bool) -> void:
+		_show_banner("CHECKPOINT\n+%d SEC%s" % [seconds, "\n+1 HP" if repaired else ""]))
 	_game.near_missed.connect(func(points: int) -> void: _pop("CLOSE! +%d" % points))
 	_game.crashed.connect(func() -> void: _hurt = 1.0)
 	(%RallyRoad as RallyRoad).arrived.connect(func() -> void: _pop(_game.road.place_name()))
@@ -41,6 +50,13 @@ func _process(delta: float) -> void:
 	_time.add_theme_color_override("font_color", UiStyle.RED if is_late else UiStyle.AMBER)
 	_speed.text = "%d" % int(_game.speed * TinRally.KMH)
 	_speed_bar.set_ratio(_game.speed / TinRally.TOP_SPEED)
+	var is_low_hp := _game.hp <= 1
+	var pip_color := UiStyle.RED if is_low_hp else UiStyle.AMBER
+	if _hp_pips._inks["#"] != pip_color:
+		_hp_pips._inks["#"] = pip_color
+		_hp_pips.queue_redraw()
+	_hp_pips.show_lit(_game.hp)
+	_hp_label.add_theme_color_override("font_color", UiStyle.RED if is_low_hp else UiStyle.INK_DIM)
 	_hurt = maxf(_hurt - delta * 2.8, 0.0)
 	_console.set_hurt(_hurt)
 	_popup_left -= delta
@@ -96,7 +112,20 @@ func _build_overlay() -> void:
 	var unit := UiStyle.label("KM/H", 1, UiStyle.INK_DIM)
 	unit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	gauge.add_child(unit)
-	_readouts = [clock, gauge]
+
+	var hull := _column(_overlay)
+	hull.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	hull.offset_left = 8.0
+	hull.offset_top = -32.0
+	hull.offset_right = 96.0
+	hull.offset_bottom = -8.0
+	hull.add_theme_constant_override("separation", 3)
+	_hp_pips = PipRow.new(CAR_PIP, TinRally.MAX_HP, {"#": UiStyle.AMBER, "o": UiStyle.INK}, {"#": UiStyle.RECESS, "o": UiStyle.BEZEL})
+	hull.add_child(_hp_pips)
+	_hp_label = UiStyle.label("CAR HP", 1, UiStyle.INK_DIM)
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hull.add_child(_hp_label)
+	_readouts = [clock, gauge, hull]
 
 	_popup = UiStyle.label("", 2, UiStyle.INK)
 	_popup.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -117,17 +146,18 @@ func _build_overlay() -> void:
 	_best = UiStyle.label("", 2, UiStyle.INK_DIM)
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
+	_add_guide_button(menu)
 	var hint := "LEFT THUMB: TURN WHEEL\nRIGHT THUMB: PEDALS"
 	if not OS.has_feature("mobile"):
 		hint = "A D: STEER\nW: GAS  S: BRAKE"
 	menu.add_child(UiStyle.label(hint, 2))
 	_add_spacer(menu)
-	_add_sound_button(menu)
-	_add_eject_button(menu)
+	_add_menu_footer(menu)
 
 	var pause := _add_panel(&"pause")
 	pause.add_child(UiStyle.label("PAUSED", 4))
 	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_guide_button(pause)
 	_add_sound_button(pause)
 	_add_eject_button(pause)
 
@@ -153,8 +183,10 @@ func _on_state_changed(state: TinRally.State) -> void:
 			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
 		TinRally.State.COASTING:
 			_show_banner("TIME UP")
+		TinRally.State.WRECKED:
+			_show_banner("WRECKED!")
 		TinRally.State.OVER:
-			_over_title.text = "NEW BEST" if _game.is_new_best else "TIME UP"
+			_over_title.text = "NEW BEST" if _game.is_new_best else ("WRECKED" if _game.is_wrecked else "TIME UP")
 			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d CHECKPOINTS\n%d CLOSE CALLS\nTOP %d KM/H" % [
 				_game.score(), _console.save.best_of(_game.id), _game.gates, _game.misses, int(_game.top_speed * TinRally.KMH)]
 	_refresh_panels()

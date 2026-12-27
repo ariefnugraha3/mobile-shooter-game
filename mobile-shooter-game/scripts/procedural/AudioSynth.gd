@@ -24,6 +24,7 @@ const MIX := {
 	&"punch": -5.0, &"gong": -3.0, &"pump": -7.0, &"hiss": -6.0,
 	&"fling": -6.0, &"thud": -4.0, &"ram": -1.0,
 	&"kick": -7.0, &"snare": -6.0, &"tom": -5.0, &"cymbal": -8.0, &"ring": -9.0, &"shutter": -5.0,
+	&"latch": -6.0, &"servo": -9.0,
 }
 # held notes, kept far below everything else
 const LOOPS := {&"engine": -15.0, &"rumble": -14.0, &"whistle": -13.0, &"spray": -17.0}
@@ -102,6 +103,8 @@ func build() -> void:
 		&"cymbal": _synth(0.24, 2600.0, 2300.0, Tone.SQUARE, 0.05, 0.42, 1.0, 2.6),
 		&"ring": _arpeggio([1396.91, 1760.0, 1396.91, 1760.0, 1396.91, 1760.0], 0.034),
 		&"shutter": _synth(0.075, 1050.0, 380.0, Tone.SQUARE, 0.12, 0.5, 0.75, 2.8),
+		&"latch": _synth(0.055, 640.0, 190.0, Tone.SQUARE, 0.24, 0.44, 0.65, 2.6),
+		&"servo": _synth(0.15, 140.0, 340.0, Tone.SAW, 0.22, 0.28, 0.35, 1.4),
 	}
 	_add_bus(&"SFX", -4.0)
 	_add_bus(&"Ambient", -12.0)

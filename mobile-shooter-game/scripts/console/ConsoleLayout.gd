@@ -23,17 +23,20 @@ func _ready() -> void:
 
 	%Brand.text = "".join(BRAND)
 	%Brand.add_theme_font_override("font", UiStyle.print_font(0.22, 2))
-	for pill: PillButton in [%StartPill, %SelectPill]:
-		var print_label: Label = pill.get_node("Print")
-		print_label.add_theme_font_override("font", UiStyle.print_font(0.0, 1))
+	var start_print: Label = %StartPill.get_node("Print")
+	start_print.add_theme_font_override("font", UiStyle.print_font(0.0, 1))
 	%StartPill.tapped.connect(_console.press_start)
-	%SelectPill.tapped.connect(next_skin)
 	_console.pad_changed.connect(func() -> void: _console.pad.paint(skin))
+	_console.cartridge_changed.connect(func(_id: StringName) -> void: _refresh_pill())
+	_console.language_changed.connect(_refresh_pill)
 	apply_skin(_console.save.skin)
+	_refresh_pill()
 
 	%SubViewportContainer.material.set_shader_parameter(&"hurt_top", float(GameHud.STRIP_HEIGHT))
 	get_viewport().size_changed.connect(_apply_safe_area)
+	%ControlDeck.resized.connect(_arrange_pill)
 	_apply_safe_area()
+	_arrange_pill()
 
 
 func next_skin() -> void:
@@ -48,6 +51,7 @@ func apply_skin(index: int) -> void:
 	$Body.set_uniforms({
 		&"left_color": skin.left, &"mid_color": skin.mid, &"right_color": skin.right,
 		&"grip": skin.grip, &"gloss": skin.gloss})
+	%DeckShutter.paint(skin)
 	_console.pad.paint(skin)
 	%Brand.add_theme_color_override("font_color", skin.print_mid)
 	var shift := 0.0
@@ -58,9 +62,24 @@ func apply_skin(index: int) -> void:
 		shift = (widths[1] - widths[0]) * 0.5
 	%Brand.offset_left = -BRAND_HALF_WIDTH + shift
 	%Brand.offset_right = BRAND_HALF_WIDTH + shift
-	for pill: PillButton in [%StartPill, %SelectPill]:
-		pill.paint(skin.pill)
-		pill.get_node("Print").add_theme_color_override("font_color", skin.print_mid)
+	%StartPill.paint(skin.pill)
+	%StartPill.get_node("Print").add_theme_color_override("font_color", skin.print_mid)
+
+
+func _refresh_pill() -> void:
+	var is_home := _console.cartridge == null or _console.cartridge.id == Cartridges.HOME
+	(%StartPill.get_node("Print") as Label).text = Loc.t(&"pill_settings") if is_home else Loc.t(&"pill_start")
+
+
+func _arrange_pill() -> void:
+	var width: float = %ControlDeck.size.x
+	if width <= 0.0:
+		return
+	var right_x := ControlPad.edge_right(width, 0.75)
+	%StartPill.anchor_left = 0.0
+	%StartPill.anchor_right = 0.0
+	%StartPill.offset_left = right_x - 44.0
+	%StartPill.offset_right = right_x + 34.0
 
 
 # device pixels per canvas pixel, capped to keep baked textures small

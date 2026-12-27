@@ -22,11 +22,11 @@ var _caption: Label
 var _letter: Label
 
 
-static func round_button(letter: String, radius: float) -> PadButton:
+static func round_button(letter: String, radius: float, font_size := 34) -> PadButton:
 	var button := PadButton.new()
 	button.size = Vector2.ONE * (radius + 18.0) * 2.0
 	button.material = MaterialFactory.shader(CapShader, {&"size": button.size.x, &"radius": radius})
-	button._letter = ControlPad.print_label(letter, 34)
+	button._letter = ControlPad.print_label(letter, font_size)
 	button._letter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	button._letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	button.add_child(button._letter)
@@ -57,7 +57,7 @@ func set_caption(text: String) -> void:
 	if _caption == null:
 		_caption = ControlPad.print_label("")
 		add_child(_caption)
-	_caption.text = text
+	ControlPad.set_print_text(_caption, text)
 	_caption.size.x = 160.0
 	_caption.position = Vector2((size.x - 160.0) * 0.5, size.y - (12.0 if _letter else -4.0))
 

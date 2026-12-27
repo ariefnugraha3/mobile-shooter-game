@@ -128,17 +128,18 @@ func _build_overlay() -> void:
 	_menu_best = UiStyle.label("", 2, UiStyle.INK_DIM)
 	menu.add_child(_menu_best)
 	_add_action(menu, "START", _game.start_run)
+	_add_guide_button(menu)
 	var hint := "LEFT THUMB: MOVE\nRIGHT THUMB: AIM + FIRE"
 	if not OS.has_feature("mobile"):
 		hint = "WASD: MOVE\nMOUSE: AIM + FIRE"
 	menu.add_child(UiStyle.label(hint, 2))
 	_add_spacer(menu)
-	_add_sound_button(menu)
-	_add_eject_button(menu)
+	_add_menu_footer(menu)
 
 	var pause := _add_panel(&"pause")
 	pause.add_child(UiStyle.label("PAUSED", 4))
 	_add_action(pause, "RESUME", func() -> void: _game.set_paused(false))
+	_add_guide_button(pause)
 	_add_sound_button(pause)
 	_add_eject_button(pause)
 

@@ -101,17 +101,18 @@ func _add_spacer(panel: BoxContainer) -> void:
 
 
 func _add_action(panel: BoxContainer, text: String, action: Callable) -> TapButton:
-	var button := UiStyle.button(text, 3)
+	var label := Loc.action_label(text)
+	var button := UiStyle.button(label, 3)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.custom_minimum_size = Vector2(150, 38)
 	button.touch_margin = 4.0
 	button.tapped.connect(_console.begin.bind(action))
 	panel.add_child(button)
 	if not _console.may_play((owner as Cartridge).id):
-		button.text = "UNLOCK"
+		button.text = Loc.t(&"unlock")
 		_console.shop.changed.connect(func() -> void:
 			if _console.shop.is_owned:
-				button.text = text)
+				button.text = Loc.action_label(text))
 	return button
 
 
@@ -125,6 +126,29 @@ func _add_small_button(panel: BoxContainer, text: String, action: Callable) -> T
 	return button
 
 
+func _add_guide_button(panel: BoxContainer) -> TapButton:
+	var button := _add_small_button(panel, Loc.t(&"how_to_play"), _open_guide)
+	# slightly tighter side padding keeps the label aligned with START's 150 px width
+	for state: String in ["normal", "hover", "pressed"]:
+		var style: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
+		style.content_margin_left = 10.0
+		style.content_margin_right = 10.0
+		button.add_theme_stylebox_override(state, style)
+	return button
+
+
+# places SOUND and EJECT side by side so the title menu fits HOW TO PLAY cleanly
+func _add_menu_footer(panel: BoxContainer) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+	_add_sound_button(row).custom_minimum_size.x = 136.0
+	_add_eject_button(row).custom_minimum_size.x = 96.0
+	return row
+
+
 func _add_sound_button(panel: BoxContainer) -> TapButton:
 	var button := _add_small_button(panel, "", _toggle_sound)
 	_sound_buttons.append(button)
@@ -134,7 +158,11 @@ func _add_sound_button(panel: BoxContainer) -> TapButton:
 
 # every game has a way back to the shelf
 func _add_eject_button(panel: BoxContainer) -> TapButton:
-	return _add_small_button(panel, "EJECT", _console.eject)
+	return _add_small_button(panel, Loc.t(&"eject"), _console.eject)
+
+
+func _open_guide() -> void:
+	_console.show_guide((owner as Cartridge).id)
 
 
 func _toggle_sound() -> void:
@@ -144,4 +172,4 @@ func _toggle_sound() -> void:
 
 func _refresh_sound() -> void:
 	for button in _sound_buttons:
-		button.text = "SOUND OFF" if _console.save.muted else "SOUND ON"
+		button.text = Loc.t(&"sound_off") if _console.save.muted else Loc.t(&"sound_on")

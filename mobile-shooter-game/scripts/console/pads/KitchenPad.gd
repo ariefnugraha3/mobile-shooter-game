@@ -73,4 +73,5 @@ func _arrange() -> void:
 		keys[i].fit(Vector2(KEY_WIDTH, tall))
 		keys[i].position = Vector2(EDGE + (i % COLUMNS) * (KEY_WIDTH + GAP), from + (i / COLUMNS) * (tall + GAP))
 	var left := EDGE + COLUMNS * (KEY_WIDTH + GAP) - GAP
-	bell.position = Vector2((left + size.x) * 0.5, from + tall + GAP * 0.5 - 8.0) - bell.size * 0.5
+	var bell_x := maxf((left + size.x) * 0.5, size.x - (PHONE_WIDTH - left) * 0.5)
+	bell.position = Vector2(bell_x, from + tall + GAP * 0.5 - 8.0) - bell.size * 0.5

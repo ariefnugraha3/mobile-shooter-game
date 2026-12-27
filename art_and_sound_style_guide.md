@@ -191,20 +191,21 @@ Hurufnya 5×7 piksel, dan tiap huruf memakan lebar 6 piksel dikali ukurannya. Ja
 - Boleh terinspirasi konsol terkenal, tetapi tanpa logo, nama, atau merek aslinya.
 - Bagian yang disentuh harus terlihat bergerak: kepala stick miring, tombol dan pedal tertekan, setir berputar. Soketnya diam di tempat.
 - Tombol di casing harus benar-benar berfungsi, bukan hiasan. Kalau sebuah game tidak butuh suatu tombol, tombol itu tidak ada di sana.
-- SELECT dan START selalu ada di tempat yang sama, di atas kontrol kiri dan kanan. SELECT mengganti warna casing, START memulai dan menjeda.
+- Di dalam game, tombol atas berlabel `START` untuk memulai dan menjeda. Di rak utama, tombol tersebut berlabel `SETTINGS` (`SETELAN` dalam bahasa Indonesia) untuk membuka menu pengaturan (suara, skin casing, bahasa, hapus iklan, kredit). Semua teks label pada controller mengikuti bahasa yang dipilih, kecuali tombol `START`.
 - Kegunaan tiap kontrol dicetak di sebelahnya, misalnya GAS dan BRAKE.
-- Kontrol berganti dengan cara tenggelam ke casing, lalu yang baru muncul keluar. Selama itu gambarnya gelap.
-- Semua game punya EJECT di menu judul, menu jeda, dan layar kalah.
+- Kontrol berganti secara mekanikal: modul kontrol lama turun ke dalam ceruk, sepasang pintu rana plastik sewarna casing menutup di tengah dengan bunyi pengunci, modul baru diganti di baliknya selagi layar gelap, lalu pintu terbuka dan kontrol baru naik mengunci ke tempatnya.
+- Semua game punya `HOW TO PLAY` di bawah tombol `START` (dan di menu jeda) yang membuka panduan baca dua halaman (`GameGuide`, isinya di `GameGuides`), serta EJECT di menu judul, menu jeda, dan layar kalah.
 
 ### Patokan
 
 - Area game sekitar 75% tinggi layar, area kontrol 25%.
+- Pada layar lebar (seperti tablet portrait), kontrol kiri dan kanan (serta tombol `START`/`SETTINGS`) tetap merapat ke tepi kiri dan kanan layar mengikuti jangkauan jempol HP (`ControlPad.PHONE_WIDTH`) agar tidak mengumpul ke tengah; hanya pad multi-kolom yang sejajar layar (`DrumPad`, `SwitchPad`, `RocketPad`) dan kontrol tunggal penuh-papan (`BallPad`, `KitePad`, `TrapezePad`) yang tetap mengikuti sumbu layar.
 - Set kontrol yang sudah ada, di `scripts/console/pads/`:
 
   | Set | Isi | Cocok untuk |
   |---|---|---|
   | `TwinStickPad` | dua stick | bergerak dan membidik bersamaan |
-  | `ButtonPad` | D-pad, tombol A dan B | puzzle, platformer, menu |
+  | `ButtonPad` | D-pad, tombol START besar di rak utama; berubah jadi OK dan BACK di menu pengaturan | rak utama dan menu pengaturan |
   | `WheelPad` | setir, pedal gas dan rem | balapan |
   | `CranePad` | tuas geser yang diam di tempat terakhir, satu tombol besar | derek, menjaga keseimbangan |
   | `ReelPad` | engkol tanpa batas putaran, satu tombol besar | memancing, menimba, memutar mesin |
@@ -324,6 +325,8 @@ Ini parameter `AudioSynth._synth()`. Nada bergerak dari frekuensi awal ke akhir.
 | `cymbal` simbal | 240 ms | 2600 → 2300 Hz | square | 0,05 | 0,42 | 1 | 2,6 | −8 dB |
 | `ring` telepon berdering | 6 × 34 ms | 1397 dan 1760 Hz bergantian | square | 0,3 | 0 | – | 0,7 | −9 dB |
 | `shutter` rana kamera | 75 ms | 1050 → 380 Hz | square | 0,12 | 0,5 | 0,75 | 2,8 | −5 dB |
+| `latch` pengunci pintu rana dan modul kontrol | 55 ms | 640 → 190 Hz | square | 0,24 | 0,44 | 0,65 | 2,6 | −6 dB |
+| `servo` gerak mekanik pengganti modul di balik rana | 150 ms | 140 → 340 Hz | saw | 0,22 | 0,28 | 0,35 | 1,4 | −9 dB |
 
 `play()` menerima nada kedua: `play(&"ship", 1.2)` membunyikannya 1,2 kali lebih tinggi. Ini dipakai untuk kelompok peti, makin besar makin tinggi.
 
@@ -452,9 +455,9 @@ Game baru sebaiknya menjadi kaset di *Tinbox*, karena layar, casing, suara, dan 
    	menu.offset_bottom = -14.0
    	menu.add_child(UiStyle.label("MY GAME", 6))
    	_add_action(menu, "START", _game.press_start)
+   	_add_guide_button(menu)
    	_add_spacer(menu)
-   	_add_sound_button(menu)
-   	_add_eject_button(menu)
+   	_add_menu_footer(menu)
    	_game.changed.connect(_refresh)
    	_refresh()
 
@@ -665,7 +668,7 @@ Butir bertanda ⚙ diperiksa otomatis oleh `tests/smoke_test.gd`. Sisanya diperi
 
 **Casing**
 
-- [ ] ⚙ Tiap game punya set kontrol sendiri, dan tidak ada yang menutupi SELECT atau START
+- [ ] ⚙ Tiap game punya set kontrol sendiri, dan tidak ada yang menutupi START
 - [ ] ⚙ Kaset bisa dimasukkan, dimainkan, dan dicabut lagi tanpa sisa
 - [ ] ⚙ Skor terbaik tersimpan terpisah untuk tiap game
 - [ ] Terlihat seperti mainan plastik, bukan logam

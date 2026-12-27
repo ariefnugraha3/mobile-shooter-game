@@ -79,6 +79,10 @@ func _test_console() -> void:
 	var deck: Rect2 = _main.get_node("%ControlDeck").get_global_rect()
 
 	var pad: ButtonPad = _console.pad
+	var pill_label: Label = _main.get_node("%StartPill/Print")
+	_check(pill_label.text == "SETTINGS", "top pill reads SETTINGS on the main menu")
+	_check(pad.mode == ButtonPad.Mode.SHELF and pad.start.visible and not pad.ok.visible and not pad.back.visible,
+			"main menu shows one big START button on the right")
 	var cross := pad.cross.get_global_rect()
 	_touch(2, Vector2(cross.end.x - 20.0, cross.get_center().y), true)
 	_check(home.index == 1 and pad.cross.direction == Vector2i.RIGHT, "right on the cross moves to the next cartridge")
@@ -86,13 +90,83 @@ func _test_console() -> void:
 	_check(home.index == 0, "rolling the thumb over moves back")
 	_touch(2, Vector2.ZERO, false)
 	_check(pad.cross.direction == Vector2i.ZERO, "and lifting it lets go")
-	_touch(2, pad.b.get_global_rect().get_center(), true)
-	_touch(2, Vector2.ZERO, false)
-	_check(_console.save.muted, "B switches the sound off")
-	_click(pad.b.get_global_rect().get_center(), true)
-	_click(pad.b.get_global_rect().get_center(), false)
-	_check(not _console.save.muted and not pad.b.is_held, "a mouse works on the deck too")
 
+	# open settings via top pill: pad switches to OK and BACK
+	_main.get_node("%StartPill").tapped.emit()
+	await _frames(20)
+	_check(home.is_settings_open and pad.mode == ButtonPad.Mode.SETTINGS and pad.ok.visible and pad.back.visible and not pad.start.visible,
+			"SETTINGS pill opens settings and switches controller to OK and BACK")
+	# row 0: Sound toggle via OK (touch & mouse)
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(_console.save.muted, "OK on Sound switches sound off")
+	_click(pad.ok.get_global_rect().get_center(), true)
+	_click(pad.ok.get_global_rect().get_center(), false)
+	_check(not _console.save.muted and not pad.ok.is_held, "a mouse works on OK too")
+	# row 1: Skin switch via OK
+	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_index == 1, "down moves to Skin")
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(_console.save.skin == 1 and SaveData.new(_save_path).skin == 1, "OK cycles console skin and saves it")
+	(_main as ConsoleLayout).apply_skin(0)
+	_console.save.skin = 0
+	_console.save.write()
+	# row 2: Language toggle (EN -> ID -> EN) + localized controller labels (except START)
+	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_index == 2, "down moves to Language")
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(Loc.current == &"id" and SaveData.new(_save_path).language == &"id", "OK switches language to Indonesian and saves it")
+	_check(pill_label.text == "SETELAN" and pad.back._letter.text == "BALIK" and pad.start._letter.text == "START",
+			"controller labels switch to Indonesian while START stays START")
+	# verify settings pages fit smallest picture in both languages
+	var bad_settings := []
+	var home_hud: HomeHud = home.get_node("%HomeHud")
+	for lang: StringName in Loc.LANGUAGES:
+		_console.set_language(lang)
+		for page in [Home.SettingsPage.LIST, Home.SettingsPage.REMOVE_ADS, Home.SettingsPage.CREDITS]:
+			home.settings_page = page
+			home.settings_changed.emit()
+			var card_need := home_hud._settings_card.get_combined_minimum_size()
+			if card_need.x > PsxScreen.HUD_SIZE.x or card_need.y > PsxScreen.HUD_SIZE.y:
+				bad_settings.append("%s p%d %s" % [lang, page, card_need])
+	_console.set_language(&"en")
+	home.settings_page = Home.SettingsPage.LIST
+	home.settings_index = 2
+	home.settings_changed.emit()
+	_check(bad_settings.is_empty(), "all settings pages fit in every language %s" % [bad_settings])
+	# row 3: Remove Ads confirmation + BACK
+	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_index == 3, "down moves to Remove Ads")
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.REMOVE_ADS, "OK opens Remove Ads confirmation")
+	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Remove Ads back to settings")
+	# row 4: Credits + BACK
+	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_index == 4, "down moves to Credits")
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.CREDITS, "OK opens Credits")
+	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Credits back to settings")
+	# BACK exits settings to game shelf and restores big START button
+	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	await _frames(20)
+	_check(not home.is_settings_open and pad.mode == ButtonPad.Mode.SHELF and pad.start.visible,
+			"BACK returns to game shelf with the big START button")
+
+	var shutter: DeckShutter = _main.get_node("%DeckShutter")
+	_check(not shutter.visible, "the mechanical shutter rests hidden when idle")
 	var kinds := {}
 	for i in Cartridges.GAMES.size():
 		var game := Cartridges.GAMES[i]
@@ -100,16 +174,65 @@ func _test_console() -> void:
 		while home.index != i:
 			home.move(Vector2i.RIGHT)
 		pad = _console.pad
-		_touch(2, pad.a.get_global_rect().get_center(), true)
+		_touch(2, pad.start.get_global_rect().get_center(), true)
 		_touch(2, Vector2.ZERO, false)
+		var saw_closed := false
 		for k in 90:
 			await process_frame
-		_check(_console.cartridge.id == game.id and not _console.is_swapping, "A plays %s" % game.title)
+			saw_closed = saw_closed or shutter.is_closed
+		_check(_console.cartridge.id == game.id and not _console.is_swapping, "START plays %s" % game.title)
+		_check(pill_label.text == "START", "top pill reads START inside %s" % game.title)
+		_check(saw_closed and not shutter.visible, "%s swapped behind the mechanical shutter" % game.title)
+		var hud: GameHud = _find_hud(_console.cartridge)
+		_check(hud != null, "%s has a GameHud" % game.title)
+		if hud != null:
+			_check_menus_fit(hud)
+			var menu_panel: BoxContainer = hud._panels.get(&"menu")
+			var has_guide_below := false
+			if menu_panel != null:
+				var start_idx := -1
+				var guide_idx := -1
+				for idx in menu_panel.get_child_count():
+					var child := menu_panel.get_child(idx)
+					if child is TapButton:
+						if child.text == "START" or child.text == "UNLOCK":
+							start_idx = idx
+						elif child.text == "HOW TO PLAY":
+							guide_idx = idx
+				has_guide_below = start_idx >= 0 and guide_idx == start_idx + 1
+			_check(has_guide_below, "%s places HOW TO PLAY right below START" % game.title)
+		_check(GameGuides.has(game.id), "%s has a readable tutorial" % game.title)
+		if i == 0:
+			var guide_btn: TapButton = null
+			for child in hud._panels[&"menu"].get_children():
+				if child is TapButton and child.text == "HOW TO PLAY":
+					guide_btn = child
+			_click(_on_picture(guide_btn), true)
+			_click(_on_picture(guide_btn), false)
+			await _frames(2)
+			_check(_console._guide.visible and _console._is_held and _console._guide._page == 0,
+					"tapping HOW TO PLAY opens page 1 and holds the game behind it")
+			_click(_on_picture(_console._guide._right_btn), true)
+			_click(_on_picture(_console._guide._right_btn), false)
+			await _frames(2)
+			_check(_console._guide._page == 1 and _console._guide._counter.text == "2/2",
+					"NEXT flips to page 2")
+			_click(_on_picture(_console._guide._left_btn), true)
+			_click(_on_picture(_console._guide._left_btn), false)
+			await _frames(2)
+			_check(_console._guide._page == 0 and _console._guide._counter.text == "1/2",
+					"PREV returns to page 1")
+			_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			await _frames(2)
+			_check(not _console._guide.visible and not _console._is_held and _console.cartridge.id == game.id,
+					"back closes only the tutorial")
 		kinds[_console.pad.get_script()] = true
 		_check(deck.grow(1.0).encloses(_console.pad.get_global_rect()), "its controls stay on the deck")
+		_check(_console.pad.position.is_equal_approx(Vector2.ZERO) and _console.pad.modulate.is_equal_approx(Color.WHITE),
+				"%s pad seated flush" % game.title)
 		for part in _console.pad.parts:
 			_check(part.scale.is_equal_approx(Vector2.ONE), "%s has risen out of the shell" % part.get_class())
-			for pill: PillButton in [_main.get_node("%StartPill"), _main.get_node("%SelectPill")]:
+			for pill: PillButton in _console.pad.pills:
 				if not part is TouchStick and part.get_global_rect().intersects(pill.get_global_rect().grow(4.0)):
 					_check(false, "a control reaches into %s" % pill.name)
 		var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
@@ -118,10 +241,40 @@ func _test_console() -> void:
 		for k in 60:
 			await process_frame
 		home = _console.cartridge as Home
-		_check(home != null and home.index == i, "back returns to the shelf, at the same cartridge")
+		_check(home != null and home.index == i and not _console.is_swapping and not shutter.visible,
+				"back returns to the shelf, at the same cartridge")
 		_check(not home.is_booting, "without the logo")
 		_check(int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) <= orphans, "and leaves nothing behind")
 	_check(kinds.size() == Cartridges.GAMES.size(), "every game has its own set of controls")
+
+	# every game's manual fits the smallest picture on both mobile and desktop, in every language
+	var bad_guides := []
+	var guide: GameGuide = _console._guide
+	for lang: StringName in Loc.LANGUAGES:
+		for game in Cartridges.GAMES:
+			for is_mobile in [true, false]:
+				guide.open(game.id, is_mobile, lang)
+				for p in guide._pages.size():
+					guide.set_page(p)
+					var need := guide._card.get_combined_minimum_size()
+					if need.x > PsxScreen.HUD_SIZE.x or need.y > PsxScreen.HUD_SIZE.y:
+						bad_guides.append("%s(%s %s p%d %s)" % [game.title, lang, "M" if is_mobile else "D", p + 1, need])
+					for control: Control in guide.find_children("*", "Control", true, false):
+						if control is Label or control is Button:
+							var is_px: bool = control.get_theme_font("font") == PixelFont.get_font() \
+									and control.get_theme_font_size("font_size") % PixelFont.SIZE == 0
+							if not is_px or not PixelFont.supports(control.text):
+								bad_guides.append("%s %s font:%s" % [game.title, lang, control.text])
+	guide.close()
+	_check(bad_guides.is_empty(), "every game tutorial fits the smallest picture in every language %s" % [bad_guides])
+	# verify game pad labels localize while START stays START
+	_console.set_language(&"id")
+	await _insert(&"tin_platoon")
+	var id_pad: TwinStickPad = _console.pad
+	_check(id_pad.left._caption.text == "GERAK" and id_pad.right._caption.text == "BIDIK / TEMBAK" and pill_label.text == "START",
+			"game pad labels localize to Indonesian while START stays START")
+	_console.set_language(&"en")
+	await _insert(Cartridges.HOME)
 
 	# progress from before there were cartridges
 	var old := ConfigFile.new()
@@ -304,12 +457,14 @@ func _test_rally() -> void:
 
 	race._traffic.release_all()
 	race._next_spawn = INF
+	_check(race.hp == TinRally.MAX_HP, "the car starts with full health (%d)" % race.hp)
 	race.x = 0.0
 	race.speed = 40.0
 	var other := race._traffic.acquire() as TrafficCar
 	other.activate(CarFactory.Kind.SEDAN, race.distance + 12.0, 0, false)
 	await _physics(40)
-	_check(other.is_knocked and race.speed < 20.0, "running into a car costs speed and sends it off")
+	_check(other.is_knocked and race.speed < 20.0 and race.hp == TinRally.MAX_HP - 1,
+			"running into a car costs speed, health (%d) and sends it off" % race.hp)
 	await _physics(120)
 	_check(race.traffic().is_empty(), "and it is gone soon after")
 	_check(race.bonus == 0, "that is no close call")
@@ -333,7 +488,13 @@ func _test_rally() -> void:
 	race.speed = 30.0
 	race.x = 0.0
 	await _physics(6)
-	_check(race.gates == 1 and race.time_left > clock + 15.0, "a checkpoint buys time")
+	_check(race.gates == 1 and race.time_left > clock + 15.0 and race.hp == TinRally.MAX_HP - 1,
+			"a checkpoint after a crash buys time without repairing")
+	race.distance = race._gate_at - 1.0
+	race.speed = 30.0
+	race.x = 0.0
+	await _physics(6)
+	_check(race.gates == 2 and race.hp == TinRally.MAX_HP, "a clean leg restores 1 car health")
 	var times := range(1, 40).map(TinRally.gate_time)
 	_check(times[0] > times[10] and times[-1] < TinRally.GATE_GAP / TinRally.TOP_SPEED, "later ones buy less, in the end too little")
 
@@ -351,7 +512,26 @@ func _test_rally() -> void:
 	_check(race.state == TinRally.State.OVER, "the race is over once the car stands")
 	_check(SaveData.new(_save_path).best_of(&"tin_rally") == race.score() and race.score() > 0, "the high score is saved")
 	race.start_run()
-	_check(race.score() == 0 and race.gates == 0 and race.time_left == TinRally.START_TIME, "restart starts from nothing")
+	_check(race.score() == 0 and race.gates == 0 and race.time_left == TinRally.START_TIME and race.hp == TinRally.MAX_HP,
+			"restart starts from nothing with full health")
+
+	# crashing repeatedly destroys the car and ends the run
+	_green(race)
+	race._traffic.release_all()
+	race._next_spawn = INF
+	for hit in TinRally.MAX_HP:
+		race.x = 0.0
+		race.yaw = 0.0
+		race.speed = 36.0
+		var foe := race._traffic.acquire() as TrafficCar
+		foe.activate(CarFactory.Kind.SEDAN, race.distance + 8.0, 0, false)
+		await _physics(25)
+	_check(race.hp == 0 and race.is_wrecked and race.state == TinRally.State.WRECKED and not race.audio._loops[&"engine"].playing,
+			"too many crashes wreck the car and cut the engine")
+	await _physics(90)
+	_check(race.state == TinRally.State.OVER and race.is_wrecked, "a wrecked car ends the run")
+	race.start_run()
+	_check(race.hp == TinRally.MAX_HP and not race.is_wrecked, "restart repairs the car")
 
 
 # a bot drives for a few minutes: road, traffic and scenery keep up
@@ -1222,10 +1402,9 @@ func _test_signal() -> void:
 	_touch(1, Vector2.ZERO, false)
 	_touch(2, Vector2.ZERO, false)
 	before = pad.sides()
-	for pill: String in ["%SelectPill", "%StartPill"]:
-		_touch(1, _main.get_node(pill).get_global_rect().get_center(), true)
-		_touch(1, Vector2.ZERO, false)
-	_check(pad.sides() == before, "SELECT and START don't throw one")
+	_touch(1, _main.get_node("%StartPill").get_global_rect().get_center(), true)
+	_touch(1, Vector2.ZERO, false)
+	_check(pad.sides() == before, "START does not throw one")
 	game.set_paused(false)
 	for keys: Array in [[KEY_1, 0], [KEY_J, 2]]:
 		_press_key(keys[0], true)
@@ -1532,6 +1711,52 @@ func _test_layout() -> void:
 		_check(picture.x >= PsxScreen.HUD_SIZE.x and picture.y >= PsxScreen.HUD_SIZE.y,
 				"menus fit a %s px screen (%s at %.2fx)" % [device, picture, pixel])
 
+	# wide tablet ergonomics: controls hug the left and right edges instead of drifting inward
+	var wide_deck := Vector2(1048.0, 314.0)
+	var bpad := ButtonPad.new()
+	root.add_child(bpad)
+	bpad.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	bpad.size = wide_deck
+	bpad._arrange()
+	_check(is_equal_approx(bpad.cross.get_rect().get_center().x, ControlPad.PHONE_WIDTH * 0.25)
+			and is_equal_approx(wide_deck.x - bpad.start.get_rect().get_center().x, ControlPad.PHONE_WIDTH * 0.25),
+			"wide tablet keeps D-pad and START anchored to the outer edges")
+	bpad.free()
+	var kpad := KitchenPad.new()
+	root.add_child(kpad)
+	kpad.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	kpad.size = wide_deck
+	kpad._arrange()
+	_check(wide_deck.x - kpad.bell.get_rect().end.x <= 25.0, "KitchenPad bell hugs the right edge on wide tablets")
+	kpad.free()
+	var spad := SlingPad.new()
+	root.add_child(spad)
+	spad.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	spad.size = Vector2(ControlPad.PHONE_WIDTH, 314.0)
+	spad._arrange()
+	var phone_right_corner := spad.takes_right_corner
+	spad.size = wide_deck
+	spad._arrange()
+	_check(not phone_right_corner and spad.takes_right_corner and wide_deck.x - spad.sling.get_rect().end.x <= 25.0 and spad._caption.position.x < 0.0,
+			"SlingPad hugs the right edge on wide tablets while keeping phone layout unchanged")
+	spad.free()
+	var cpad := CameraPad.new()
+	root.add_child(cpad)
+	cpad.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	cpad.size = wide_deck
+	cpad._arrange()
+	_check(cpad.shutter.position.x - (cpad._wheel.position.x + CameraPad.WHEEL.x) < 60.0,
+			"CameraPad keeps zoom wheel grouped beside shutter on wide tablets")
+	cpad.free()
+	var jpad := JackPad.new()
+	root.add_child(jpad)
+	jpad.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	jpad.size = wide_deck
+	jpad._arrange()
+	_check(jpad.middle(0).x < 160.0 and wide_deck.x - jpad.middle(3).x < 160.0 and jpad.middle(2).x - jpad.middle(1).x > 300.0,
+			"JackPad splits into left and right thumb clusters on wide tablets")
+	jpad.free()
+
 
 func _test_multitouch() -> void:
 	_start()
@@ -1563,22 +1788,21 @@ func _test_multitouch() -> void:
 	_check(left.touch_index == 4 and left.value == Vector2.ZERO, "landing at the top of the deck stays neutral")
 	_touch(4, Vector2.ZERO, false)
 	var start: PillButton = _main.get_node("%StartPill")
-	var select: PillButton = _main.get_node("%SelectPill")
+	_check(_main.get_node_or_null("%SelectPill") == null, "there is no SELECT button on the shell")
 	var brand: Label = _main.get_node("%Brand")
 	var brand_half := brand.get_theme_font("font").get_string_size(brand.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			brand.get_theme_font_size("font_size")).x * 0.5
 	for i in ConsoleSkins.ALL.size():
 		(_main as ConsoleLayout).apply_skin(i)
 		var middle := brand.get_global_rect().get_center().x
-		_check(middle - brand_half > select.get_global_rect().end.x + 8.0 and middle + brand_half < start.get_global_rect().position.x - 8.0,
-				"the name clears both buttons on %s" % ConsoleSkins.ALL[i].name)
+		_check(middle + brand_half < start.get_global_rect().position.x - 8.0,
+				"the name clears START on %s" % ConsoleSkins.ALL[i].name)
 	(_main as ConsoleLayout).apply_skin(_console.save.skin)
-	for pair: Array in [[select, left], [start, right]]:
-		var button := (pair[0] as PillButton).get_global_rect()
-		var socket: Rect2 = pair[1]._socket.get_global_rect()
-		_check(absf(button.get_center().x - socket.get_center().x) < 40.0
-				and button.grow(pair[0].touch_margin).end.y <= socket.position.y,
-				"%s sits above its stick without reaching into it" % pair[0].name)
+	var button := start.get_global_rect()
+	var socket: Rect2 = right._socket.get_global_rect()
+	_check(absf(button.get_center().x - socket.get_center().x) < 40.0
+			and button.grow(start.touch_margin).end.y <= socket.position.y,
+			"StartPill sits above its stick without reaching into it")
 	_touch(5, start.get_global_rect().get_center() + Vector2(0, 24), true)
 	_check(_game.paused, "START pauses, near misses included")
 	_check(left.touch_index < 0 and right.touch_index < 0, "START does not grab a stick")
@@ -1586,9 +1810,8 @@ func _test_multitouch() -> void:
 	_touch(5, start.get_global_rect().get_center(), true)
 	_check(not _game.paused, "START resumes")
 	_touch(5, Vector2.ZERO, false)
-	_touch(5, select.get_global_rect().get_center(), true)
-	_touch(5, Vector2.ZERO, false)
-	_check(SaveData.new(_save_path).skin == 1, "SELECT changes the shell and saves it")
+	(_main as ConsoleLayout).next_skin()
+	_check(SaveData.new(_save_path).skin == 1, "cycling the shell changes it and saves it")
 
 
 func _test_desktop() -> void:
@@ -1917,10 +2140,9 @@ func _test_diner() -> void:
 	_check(game.kitchen.pile == [0, 4], "two thumbs may overlap")
 	_touch(1, Vector2.ZERO, false)
 	_touch(2, Vector2.ZERO, false)
-	for pill: String in ["%SelectPill", "%StartPill"]:
-		_touch(1, _main.get_node(pill).get_global_rect().get_center(), true)
-		_touch(1, Vector2.ZERO, false)
-	_check(game.kitchen.pile.size() == 2, "SELECT and START add nothing")
+	_touch(1, _main.get_node("%StartPill").get_global_rect().get_center(), true)
+	_touch(1, Vector2.ZERO, false)
+	_check(game.kitchen.pile.size() == 2, "START adds nothing")
 	game.set_paused(false)
 	_press_key(KEY_S, true)
 	await _frames(3)
@@ -4355,7 +4577,7 @@ func _test_central() -> void:
 	for i in JackPad.COUNT:
 		var area := Rect2(pad.global_position + pad.middle(i) - JackPad.AREA * 0.5, JackPad.AREA)
 		inside = inside and deck.encloses(area) and not pad.pills.any(func(pill: PillButton) -> bool: return pill.covers(area.get_center()) or pill.covers(area.position) or pill.covers(Vector2(area.end.x, area.position.y)))
-	_check(inside, "all holes fit on the deck and stay clear of SELECT and START")
+	_check(inside, "all holes fit on the deck and stay clear of START")
 
 	# drawing a cord
 	exchange.is_calm = true
@@ -4573,7 +4795,7 @@ func _test_safari() -> void:
 	game.step(1.0 / 60.0)
 	_check(is_equal_approx(safari.yaw, -Safari.SIDE), "it does not turn all the way round")
 	_touch(0, Vector2.ZERO, false)
-	_check(not pad.pills.any(func(pill: PillButton) -> bool: return pill.covers(wheel.position) or pill.covers(wheel.position + Vector2(wheel.size.x, 0)) or pill.covers(pane.position) or pill.covers(pane.position + Vector2(pane.size.x, 0))), "SELECT and START stay clear of them")
+	_check(not pad.pills.any(func(pill: PillButton) -> bool: return pill.covers(wheel.position) or pill.covers(wheel.position + Vector2(wheel.size.x, 0)) or pill.covers(pane.position) or pill.covers(pane.position + Vector2(pane.size.x, 0))), "START stays clear of them")
 	_check(deck.encloses(pane) and deck.encloses(wheel) and deck.encloses(pad.shutter.get_global_rect()), "everything fits on the deck")
 
 	# judging a photo
@@ -4771,7 +4993,7 @@ func _test_rocket() -> void:
 		var lamp := pad.global_position + pad.lamp_at(i)
 		inside = inside and not pad.pills.any(func(pill: PillButton) -> bool: return pill.covers(lamp) or pill.covers(Vector2(part.get_center().x, part.position.y)))
 	_check(is_alike, "every gauge is right above its control")
-	_check(inside, "all controls fit on the deck and stay clear of SELECT and START")
+	_check(inside, "all controls fit on the deck and stay clear of START")
 	var at := func(column: int, y := 176.0) -> Vector2: return pad.global_position + Vector2(pad.middle(column), y)
 
 	# lever
@@ -5196,7 +5418,7 @@ func _test_sound() -> void:
 		_check(seconds <= 0.5 and peak <= 0.95 and absf(frames[0].x) < 0.01 and absf(frames[-1].x) < 0.01,
 				"%s is short, unclipped and ends in silence (%.2f s, peak %.2f, %.1f db)" % [id, seconds, peak, loudness[id]])
 	_check(loudness.values().max() == loudness[&"hurt"], "getting hurt is the loudest sound")
-	for id: StringName in [&"shot", &"enemy_shot", &"hit", &"step", &"move", &"land", &"release", &"link", &"creak", &"cast", &"plop", &"click", &"wind", &"chuff", &"clack", &"stack", &"munch", &"catch", &"clank", &"paw", &"aboard", &"bop", &"boing", &"tock", &"punch", &"pump", &"hiss", &"fling", &"kick", &"snare", &"tom", &"cymbal", &"ring", &"shutter"]:
+	for id: StringName in [&"shot", &"enemy_shot", &"hit", &"step", &"move", &"latch", &"servo", &"land", &"release", &"link", &"creak", &"cast", &"plop", &"click", &"wind", &"chuff", &"clack", &"stack", &"munch", &"catch", &"clank", &"paw", &"aboard", &"bop", &"boing", &"tock", &"punch", &"pump", &"hiss", &"fling", &"kick", &"snare", &"tom", &"cymbal", &"ring", &"shutter"]:
 		_check(loudness[id] <= loudness[&"hurt"] - 6.0, "%s repeats often and stays 6 db below hurt" % id)
 	_check(loudness[&"enemy_shot"] < loudness[&"shot"] and brightness[&"enemy_shot"] < brightness[&"shot"],
 			"enemy shots are quieter and darker than the player's")
@@ -5238,6 +5460,13 @@ func _check_look() -> void:
 		if not is_pixel_font or not PixelFont.supports(control.text):
 			soft.append(control.text)
 	_check(soft.is_empty(), "%s: hud and menu text uses the pixel font %s" % [title, soft])
+
+
+func _find_hud(root_node: Node) -> GameHud:
+	for child in root_node.get_children():
+		if child is GameHud:
+			return child
+	return null
 
 
 func _check_menus_fit(hud: GameHud) -> void:

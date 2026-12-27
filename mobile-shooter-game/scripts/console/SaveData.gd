@@ -14,6 +14,7 @@ var best: Dictionary = {}
 var meta_currency := 0
 var muted := false
 var skin := 0
+var language: StringName = &"en"
 # seconds the player hears everything late, measured in Tin Beat
 var lag := 0.0
 # what the store said last, see Shop
@@ -36,6 +37,8 @@ func _init(save_path := "user://save.cfg") -> void:
 	meta_currency = int(file.get_value(PROGRESS, "meta_currency", 0))
 	muted = bool(file.get_value(SETTINGS, "muted", false))
 	skin = int(file.get_value(SETTINGS, "skin", 0))
+	var saved_lang := StringName(file.get_value(SETTINGS, "language", "en"))
+	language = saved_lang if saved_lang in Loc.LANGUAGES else &"en"
 	lag = float(file.get_value(SETTINGS, "lag", 0.0))
 	is_owned = bool(file.get_value(SHOP, "is_owned", false))
 	last_played = StringName(file.get_value(SETTINGS, "last_played", ""))
@@ -60,6 +63,7 @@ func write() -> void:
 	file.set_value(PROGRESS, "meta_currency", meta_currency)
 	file.set_value(SETTINGS, "muted", muted)
 	file.set_value(SETTINGS, "skin", skin)
+	file.set_value(SETTINGS, "language", String(language))
 	file.set_value(SETTINGS, "lag", lag)
 	file.set_value(SETTINGS, "last_played", String(last_played))
 	file.set_value(SHOP, "is_owned", is_owned)

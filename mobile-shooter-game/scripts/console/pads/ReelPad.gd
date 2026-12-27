@@ -76,5 +76,5 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	crank.position = Vector2(size.x * 0.25, size.y * 0.5 + 4.0) - crank.size * 0.5
-	rod.position = Vector2(size.x * 0.75, size.y * 0.5 + 6.0) - rod.size * 0.5
+	crank.position = Vector2(left_x(0.25), size.y * 0.5 + 4.0) - crank.size * 0.5
+	rod.position = Vector2(right_x(0.75), size.y * 0.5 + 6.0) - rod.size * 0.5
