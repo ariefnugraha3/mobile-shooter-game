@@ -4,10 +4,10 @@ extends Control
 # upright lever. one kind clicks into notches and stays there, more is further up.
 # the other is pulled down against a spring and goes back when the thumb leaves it
 
-const SLOT := Vector2(92, 190)
-const GRIP := Vector2(112, 50)
+const SLOT := Vector2(104, 206)
+const GRIP := Vector2(128, 60)
 const SHADOW := 26.0
-const TRAVEL := 60.0
+const TRAVEL := 66.0
 const PUSH_SPEED := 14.0
 const SPRING_SPEED := 7.0
 const EASE := 22.0

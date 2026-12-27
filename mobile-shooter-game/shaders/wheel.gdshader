@@ -8,8 +8,8 @@ uniform vec3 color : source_color = vec3(0.2, 0.21, 0.24);
 uniform vec3 mark : source_color = vec3(0.94, 0.71, 0.23);
 
 const vec2 LIGHT_DIR = vec2(-0.5, -0.866);
-const float RIM = 27.0;
-const float HUB = 33.0;
+const float RIM = 30.0;
+const float HUB = 36.0;
 
 float bar(vec2 p, vec2 half_size, float round_by) {
 	vec2 q = abs(p) - half_size + round_by;

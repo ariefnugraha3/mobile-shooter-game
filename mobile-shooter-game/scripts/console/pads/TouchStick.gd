@@ -1,10 +1,10 @@
 class_name TouchStick
 extends Control
 
-const RADIUS := 98.0
-const CAP_RADIUS := 56.0
+const RADIUS := 108.0
+const CAP_RADIUS := 68.0
 const CAP_SHADOW := 22.0
-const CAP_TRAVEL := 44.0
+const CAP_TRAVEL := 46.0
 
 const CapShader := preload("res://shaders/stick_cap.gdshader")
 const SocketShader := preload("res://shaders/socket.gdshader")
@@ -77,7 +77,7 @@ func _home() -> Vector2:
 	elif side > 0:
 		x = maxf(x, size.x - reach)
 	# a little low, START sits above
-	return Vector2(x, size.y * 0.5 + 8.0)
+	return Vector2(x, size.y * 0.5 + 12.0)
 
 
 func _layout() -> void:
@@ -86,4 +86,4 @@ func _layout() -> void:
 	_cap.position = home + value * CAP_TRAVEL - _cap.size * 0.5
 	(_cap.material as ShaderMaterial).set_shader_parameter(&"push", value.length())
 	_caption.size.x = minf(size.x, ControlPad.PHONE_WIDTH * 0.5)
-	_caption.position = Vector2(home.x - _caption.size.x * 0.5, home.y + RADIUS + 4.0)
+	_caption.position = Vector2(home.x - _caption.size.x * 0.5, home.y + RADIUS + 2.0)

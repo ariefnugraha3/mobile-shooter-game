@@ -3,7 +3,7 @@ extends ControlPad
 
 # the crank of a fishing reel, and one big button that moves the rod
 
-const BUTTON_RADIUS := 74.0
+const BUTTON_RADIUS := 88.0
 
 var crank := ReelCrank.new()
 var rod := PadButton.round_button("", BUTTON_RADIUS)
@@ -76,5 +76,5 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	crank.position = Vector2(left_x(0.25), size.y * 0.5 + 4.0) - crank.size * 0.5
-	rod.position = Vector2(right_x(0.75), size.y * 0.5 + 6.0) - rod.size * 0.5
+	crank.position = Vector2(left_x(0.25), size.y * 0.5 + 8.0) - crank.size * 0.5
+	rod.position = Vector2(right_x(0.75), size.y * 0.5 + 10.0) - rod.size * 0.5

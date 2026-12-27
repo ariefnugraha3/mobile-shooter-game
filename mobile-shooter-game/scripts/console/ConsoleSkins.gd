@@ -4,14 +4,14 @@ extends RefCounted
 # grip is the width share of each coloured side: 0 is a one-piece shell, 0.5 two halves
 const ALL: Array[Dictionary] = [
 	{
-		"name": "NEON", "left": Color("16a8da"), "mid": Color("2a2c32"), "right": Color("ff5145"),
+		"name": "NEON", "left": Color("6c42d9"), "mid": Color("2a2c32"), "right": Color("f07c1e"),
 		"grip": 0.5, "gloss": 0.0, "print_side": Color("ffffff"), "print_mid": Color("ffffff"),
-		"move": Color("34363d"), "fire": Color("34363d"), "pill": Color("34363d"),
+		"move": Color("2e3038"), "fire": Color("2e3038"), "pill": Color("2e3038"),
 	},
 	{
-		"name": "CLASSIC", "left": Color("cdc8b9"), "mid": Color("cdc8b9"), "right": Color("cdc8b9"),
-		"grip": 0.0, "gloss": 0.0, "print_side": Color("343f86"), "print_mid": Color("343f86"),
-		"move": Color("3c3e47"), "fire": Color("a3265c"), "pill": Color("85838a"),
+		"name": "CLASSIC", "left": Color("dfd3b8"), "mid": Color("dfd3b8"), "right": Color("dfd3b8"),
+		"grip": 0.0, "gloss": 0.0, "print_side": Color("4a3728"), "print_mid": Color("4a3728"),
+		"move": Color("464b42"), "fire": Color("d45a2a"), "pill": Color("8e7f68"),
 	},
 	{
 		"name": "CANDY", "left": Color("18ab9d"), "mid": Color("18ab9d"), "right": Color("18ab9d"),

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <defs>
+    <linearGradient id="leftShell" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#855cf0"/>
+      <stop offset="55%" stop-color="#6c42d9"/>
+      <stop offset="100%" stop-color="#4e2bb0"/>
+    </linearGradient>
+    <linearGradient id="rightShell" x1="0.2" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff9742"/>
+      <stop offset="55%" stop-color="#f07c1e"/>
+      <stop offset="100%" stop-color="#c75d0c"/>
+    </linearGradient>
+    <radialGradient id="topSheen" cx="0.25" cy="0.12" r="0.85">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.16"/>
+    </radialGradient>
+  </defs>
+  <!-- Left AWIKWOKBOXX violet shell half -->
+  <rect x="0" y="0" width="216" height="432" fill="url(#leftShell)"/>
+  <!-- Right AWIKWOKBOXX tangerine shell half -->
+  <rect x="216" y="0" width="216" height="432" fill="url(#rightShell)"/>
+  <!-- Overall moulded plastic lighting -->
+  <rect x="0" y="0" width="432" height="432" fill="url(#topSheen)"/>
+  <!-- Center shell seam -->
+  <rect x="214" y="0" width="2" height="432" fill="#000000" fill-opacity="0.22"/>
+  <rect x="216" y="0" width="2" height="432" fill="#ffffff" fill-opacity="0.18"/>
+</svg>

@@ -3,7 +3,7 @@ extends Control
 
 # a crank without an end stop. games take the turns made since they last asked
 
-const RADIUS := 98.0
+const RADIUS := 110.0
 const SHADOW := 26.0
 # this close to the hub a stroke says little about the angle
 const HUB := 34.0
@@ -36,7 +36,7 @@ func _init() -> void:
 	_crank.size = size + Vector2.ONE * SHADOW * 2.0
 	_crank.position = -Vector2.ONE * SHADOW
 	_crank.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crank.material = MaterialFactory.shader(CrankShader, {&"size": _crank.size.x, &"radius": RADIUS - 7.0})
+	_crank.material = MaterialFactory.shader(CrankShader, {&"size": _crank.size.x, &"radius": RADIUS - 7.0, &"orbit": RADIUS * 0.56})
 	add_child(_crank)
 
 

@@ -3,8 +3,8 @@ extends ColorRect
 
 # a handle on a cord. any touch pulls it, further down pulls harder
 
-const AREA := Vector2(130, 200)
-const HANG := 78.0
+const AREA := Vector2(142, 210)
+const HANG := 80.0
 const FIRST_PULL := 34.0
 const REACH := 74.0
 const EASE := 18.0

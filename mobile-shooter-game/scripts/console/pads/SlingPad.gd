@@ -7,12 +7,12 @@ signal chosen(load: Siege.Load)
 
 const WORDS := ["BOULDER", "PEBBLES", "FIRE POT"]
 const KEYS := [KEY_1, KEY_2, KEY_3]
-const EDGE := 20.0
-const TOP := 46.0
-const BOTTOM := 12.0
+const EDGE := 16.0
+const TOP := 44.0
+const BOTTOM := 10.0
 const GAP := 5.0
-const KEY_WIDTH := 224.0
-const BESIDE := 10.0
+const KEY_WIDTH := 232.0
+const BESIDE := 8.0
 
 var sling := SlingShot.new()
 var keys: Array[LoadKey] = []
@@ -31,7 +31,7 @@ func _init() -> void:
 		add_child(one)
 	parts.append(sling)
 	add_child(sling)
-	_caption.size.x = 90.0
+	_caption.size.x = 82.0
 	_caption.position = Vector2(SlingShot.AREA.x, 74.0)
 	sling.add_child(_caption)
 	resized.connect(_arrange)
@@ -81,20 +81,20 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	var tall := clampf((size.y - TOP - BOTTOM - GAP * 2.0) / 3.0, 56.0, 84.0)
+	var tall := clampf((size.y - TOP - BOTTOM - GAP * 2.0) / 3.0, 64.0, 96.0)
 	var from := TOP + maxf(size.y - TOP - BOTTOM - GAP * 2.0 - tall * 3.0, 0.0) * 0.5
 	for i in keys.size():
 		keys[i].fit(Vector2(KEY_WIDTH, tall))
 		keys[i].position = Vector2(EDGE, from + i * (tall + GAP))
 	# on wide tablets the sling hugs the right edge and its caption tucks beside it
 	var left := EDGE + KEY_WIDTH + BESIDE
-	var wide := size.x >= left + 96.0 + sling.size.x + EDGE
+	var wide := size.x >= left + 88.0 + sling.size.x + EDGE
 	var y := (TOP + size.y - BOTTOM) * 0.5 - sling.size.y * 0.5
 	if wide:
 		sling.position = Vector2(size.x - EDGE - sling.size.x, y)
-		_caption.position = Vector2(-96.0, 74.0)
+		_caption.position = Vector2(-88.0, 74.0)
 	else:
-		sling.position = Vector2(left + maxf(size.x - 90.0 - left - sling.size.x, 0.0) * 0.6, y)
+		sling.position = Vector2(left + maxf(size.x - 82.0 - left - sling.size.x, 0.0) * 0.6, y)
 		_caption.position = Vector2(SlingShot.AREA.x, 74.0)
 	if takes_right_corner != wide:
 		takes_right_corner = wide

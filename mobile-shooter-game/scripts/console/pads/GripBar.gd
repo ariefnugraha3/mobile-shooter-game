@@ -3,7 +3,7 @@ extends ColorRect
 
 # a trapeze to hold on to. it leans the way the thumb slides, from wherever it was put down
 
-const AREA := Vector2(560, 176)
+const AREA := Vector2(604, 198)
 const REACH := 96.0
 const SNAP := 20.0
 

@@ -46,6 +46,6 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	ball.position = Vector2((size.x - ball.size.x) * 0.5, size.y * 0.5 - ball.size.y * 0.5 + 2.0)
+	ball.position = Vector2((size.x - ball.size.x) * 0.5, size.y * 0.5 - ball.size.y * 0.5 + 20.0)
 	_prints[0].position = Vector2(left_x(0.17) - SIDE_PRINT * 0.5, size.y * 0.5 - 12.0)
 	_prints[1].position = Vector2(right_x(0.83) - SIDE_PRINT * 0.5, size.y * 0.5 - 12.0)

@@ -3,7 +3,7 @@ extends Control
 
 # a big ball that turns any way under the thumb, and goes on turning for a while when it is let go
 
-const RADIUS := 106.0
+const RADIUS := 114.0
 const RING := 17.0
 const SHADOW := 24.0
 # seconds in which it loses two thirds of its spin

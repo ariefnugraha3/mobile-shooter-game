@@ -3,8 +3,8 @@ extends Control
 
 # grip on a rail. stays where it is left, like the lever of a real crane
 
-const RAIL := Vector2(304, 92)
-const GRIP := Vector2(66, 112)
+const RAIL := Vector2(304, 108)
+const GRIP := Vector2(78, 128)
 const SHADOW := 26.0
 const TRAVEL := 100.0
 const KEY_SPEED := 2.6

@@ -8,7 +8,7 @@ uniform vec3 color : source_color = vec3(0.7, 0.2, 0.2);
 uniform float push : hint_range(0.0, 1.0) = 0.0;
 
 const vec2 LIGHT_DIR = vec2(-0.5, -0.866);
-const vec2 HANDLE = vec2(41.0, 20.0);
+const vec2 HANDLE = vec2(46.0, 23.0);
 const float EYE_Y = 20.0;
 const float EYE = 15.0;
 

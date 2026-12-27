@@ -78,4 +78,4 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	power.position = Vector2(left_x(0.24) - power.size.x * 0.5, size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 4.0)
+	power.position = Vector2(left_x(0.24) - power.size.x * 0.5, size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 6.0)

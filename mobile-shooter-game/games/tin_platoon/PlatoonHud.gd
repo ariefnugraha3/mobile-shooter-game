@@ -123,8 +123,8 @@ func _build_overlay() -> void:
 	menu.offset_top = 14.0
 	menu.offset_bottom = -8.0
 	menu.add_theme_constant_override("separation", 7)
-	menu.add_child(UiStyle.label("TIN", 4))
 	menu.add_child(UiStyle.label("PLATOON", 6, UiStyle.AMBER))
+	menu.add_child(UiStyle.label("BOXX", 4))
 	_menu_best = UiStyle.label("", 2, UiStyle.INK_DIM)
 	menu.add_child(_menu_best)
 	_add_action(menu, "START", _game.start_run)

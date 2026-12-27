@@ -11,7 +11,7 @@ uniform float lean : hint_range(-1.2, 1.2) = -1.0;
 uniform float push : hint_range(0.0, 1.0) = 0.0;
 
 const vec2 LIGHT_DIR = vec2(-0.5, -0.866);
-const float REACH = 58.0;
+const float REACH = 60.0;
 
 float bar(vec2 p, vec2 half_size, float round_by) {
 	vec2 q = abs(p) - half_size + round_by;
@@ -48,7 +48,7 @@ vec4 slot(vec2 p) {
 // thin at the foot, thick at the tip. returns distance and how far along
 vec2 bat(vec2 p, vec2 tip) {
 	float along = clamp(dot(p, tip) / max(dot(tip, tip), 1.0), 0.0, 1.0);
-	return vec2(length(p - tip * along) - mix(9.0, 25.0, along * along), along);
+	return vec2(length(p - tip * along) - mix(10.0, 28.0, along * along), along);
 }
 
 vec4 lever(vec2 p) {

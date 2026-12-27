@@ -24,17 +24,15 @@ func _init(shop: Shop) -> void:
 	_column = VBoxContainer.new()
 	_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_column.alignment = BoxContainer.ALIGNMENT_CENTER
-	_column.add_theme_constant_override("separation", 6)
+	_column.add_theme_constant_override("separation", 5)
 	add_child(_column)
 	_heading = UiStyle.label("", 3, UiStyle.AMBER)
 	_column.add_child(_heading)
 	_sub = UiStyle.label("", 2)
 	_column.add_child(_sub)
-	var names := GridContainer.new()
-	names.columns = 2
+	var names := VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	names.add_theme_constant_override("h_separation", 14)
-	names.add_theme_constant_override("v_separation", 3)
+	names.add_theme_constant_override("separation", 1)
 	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_child(names)
 	for game in Cartridges.special():

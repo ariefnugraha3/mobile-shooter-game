@@ -122,19 +122,26 @@ func _test_console() -> void:
 	_check(Loc.current == &"id" and SaveData.new(_save_path).language == &"id", "OK switches language to Indonesian and saves it")
 	_check(pill_label.text == "SETELAN" and pad.back._letter.text == "BALIK" and pad.start._letter.text == "START",
 			"controller labels switch to Indonesian while START stays START")
-	# verify settings pages fit smallest picture in both languages
+	# verify settings pages (including privacy and all 4 credits/license pages) fit smallest picture in both languages
 	var bad_settings := []
 	var home_hud: HomeHud = home.get_node("%HomeHud")
 	for lang: StringName in Loc.LANGUAGES:
 		_console.set_language(lang)
-		for page in [Home.SettingsPage.LIST, Home.SettingsPage.REMOVE_ADS, Home.SettingsPage.CREDITS]:
-			home.settings_page = page
-			home.settings_changed.emit()
-			var card_need := home_hud._settings_card.get_combined_minimum_size()
-			if card_need.x > PsxScreen.HUD_SIZE.x or card_need.y > PsxScreen.HUD_SIZE.y:
-				bad_settings.append("%s p%d %s" % [lang, page, card_need])
+		for page in [Home.SettingsPage.LIST, Home.SettingsPage.REMOVE_ADS, Home.SettingsPage.PRIVACY, Home.SettingsPage.CREDITS]:
+			var sub_count := Home.CREDITS_PAGES if page == Home.SettingsPage.CREDITS else 1
+			for sub in sub_count:
+				home.settings_page = page
+				home.credits_page = sub
+				home.settings_changed.emit()
+				var card_need := home_hud._settings_card.get_combined_minimum_size()
+				if card_need.x > PsxScreen.HUD_SIZE.x or card_need.y > PsxScreen.HUD_SIZE.y:
+					bad_settings.append("%s p%d.%d %s" % [lang, page, sub, card_need])
+				for control: Control in home_hud._settings_card.find_children("*", "Control", true, false):
+					if control.visible and (control is Label or control is Button) and not PixelFont.supports(control.text):
+						bad_settings.append("%s p%d.%d glyph:%s" % [lang, page, sub, control.text])
 	_console.set_language(&"en")
 	home.settings_page = Home.SettingsPage.LIST
+	home.credits_page = 0
 	home.settings_index = 2
 	home.settings_changed.emit()
 	_check(bad_settings.is_empty(), "all settings pages fit in every language %s" % [bad_settings])
@@ -148,13 +155,32 @@ func _test_console() -> void:
 	_touch(2, pad.back.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Remove Ads back to settings")
-	# row 4: Credits + BACK
+	# row 4: Privacy + BACK
 	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
 	_touch(2, Vector2.ZERO, false)
-	_check(home.settings_index == 4, "down moves to Credits")
+	_check(home.settings_index == 4, "down moves to Privacy")
 	_touch(2, pad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
-	_check(home.settings_page == Home.SettingsPage.CREDITS, "OK opens Credits")
+	_check(home.settings_page == Home.SettingsPage.PRIVACY, "OK opens Privacy Policy")
+	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Privacy back to settings")
+	# row 5: Credits + MIT Licenses pagination + BACK
+	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_index == 5, "down moves to Credits")
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.CREDITS and home.credits_page == 0, "OK opens Credits page 1")
+	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.settings_page == Home.SettingsPage.CREDITS and home.credits_page == 1, "OK flips to Godot MIT License")
+	_touch(2, Vector2(cross.end.x - 20.0, cross.get_center().y), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.credits_page == 2, "right on the cross flips to MIT notice")
+	_touch(2, Vector2(cross.position.x + 20.0, cross.get_center().y), true)
+	_touch(2, Vector2.ZERO, false)
+	_check(home.credits_page == 1, "left on the cross flips back")
 	_touch(2, pad.back.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Credits back to settings")
@@ -291,7 +317,7 @@ func _test_console() -> void:
 func _test_shelf() -> void:
 	var wide := []
 	for game in Cartridges.GAMES:
-		for entry: Array in [[game.title, 4], [game.controls, 2]]:
+		for entry: Array in [[game.title, HomeHud.title_scale(game.title)], [game.controls, 2]]:
 			var label := UiStyle.label(entry[0], entry[1])
 			if label.get_minimum_size().x > PsxScreen.HUD_SIZE.x or not PixelFont.supports(entry[0]):
 				wide.append(entry[0])
@@ -384,8 +410,9 @@ func _test_shelf() -> void:
 		await process_frame
 	_check(home.index > 2 and home.index % Shelf.COLUMNS == 2 and camera.position.y < height - 1.0, "dragging moves the shelf along with the choice (%d)" % home.index)
 	var row := home.index
-	_drag(3, Vector2(from.x, -30.0))
-	_touch(3, Vector2(from.x, -30.0), false)
+	var outside_y := minf(-30.0, from.y - 480.0)
+	_drag(3, Vector2(from.x, outside_y))
+	_touch(3, Vector2(from.x, outside_y), false)
 	await _frames(50)
 	_check(home._finger == Home.NOBODY and home.index >= row and _console.cartridge == home, "letting go outside the picture ends it, and starts nothing")
 	home.choose(2)
@@ -4082,12 +4109,13 @@ func _test_shop() -> void:
 	if home.is_booting:
 		home.press_start()
 	var hud: HomeHud = home.get_node("%HomeHud")
+	_check(hud._menu.find_children("*", "Button", true, false).is_empty(), "shelf footer has no PLAY or sound buttons")
 	home.choose(Cartridges.GAMES.size() - 1)
 	await _frames(3)
-	_check(hud._play.text == "WATCH", "a special game can be watched")
+	_check(hud._best.text == "SPECIAL GAME", "a special game is marked on the shelf")
 	home.choose(0)
 	await _frames(3)
-	_check(hud._play.text == "PLAY", "a free one played")
+	_check(hud._best.text.begins_with("BEST "), "a free one shows its best score")
 
 	# the offer
 	await _insert(special)

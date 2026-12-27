@@ -1,7 +1,7 @@
 class_name SteeringWheel
 extends Control
 
-const RADIUS := 98.0
+const RADIUS := 110.0
 const SHADOW := 26.0
 # how far it turns to each side
 const LOCK := deg_to_rad(105.0)

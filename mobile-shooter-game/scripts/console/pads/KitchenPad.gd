@@ -7,12 +7,12 @@ signal chosen(part: Parts.Kind)
 
 const COLUMNS := 3
 const KEYS := [KEY_Q, KEY_W, KEY_E, KEY_A, KEY_S, KEY_D]
-const EDGE := 22.0
-const GAP := 10.0
-const TOP := 52.0
-const BOTTOM := 14.0
-const KEY_WIDTH := 148.0
-const KEY_HEIGHT := Vector2(96.0, 136.0)
+const EDGE := 16.0
+const GAP := 8.0
+const TOP := 48.0
+const BOTTOM := 10.0
+const KEY_WIDTH := 154.0
+const KEY_HEIGHT := Vector2(104.0, 152.0)
 
 var keys: Array[PartKey] = []
 var bell := BellButton.new()
@@ -46,7 +46,7 @@ func reset() -> void:
 
 # the whole deck is taken, a finger between two keys gets the nearer one
 func press(index: int, at: Vector2) -> void:
-	if at.x > keys[2].position.x + keys[2].size.x + EDGE:
+	if at.x > keys[2].position.x + keys[2].size.x + GAP:
 		bell.hold(index, true)
 		return
 	var nearest := keys[0]

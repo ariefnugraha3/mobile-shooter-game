@@ -11,18 +11,18 @@ enum Light { OFF, GOOD, SOSO, BAD, COMING }
 const COLUMNS := 5
 const NOTCHES := 10
 const NAMES := ["THRUST", "HEAT", "TILT", "AIR", "STEAM"]
-const SIZES := [1.0, 0.66, 0.8, 1.0, 1.05]
+const SIZES := [1.0, 0.61, 0.8, 0.96, 0.98]
 const LIGHTS := {
 	Light.OFF: Color("25282c"), Light.GOOD: Color("6cf06a"), Light.SOSO: Color("ffc83c"), Light.BAD: Color("ff4a30"), Light.COMING: Color("ff4a30"),
 }
 const NAME_Y := 58.0
-const MIDDLE_Y := 176.0
+const MIDDLE_Y := 180.0
 const USUAL_HEIGHT := 290.0
 
 var lever := NotchLever.new(NOTCHES)
 var dial := DialKnob.new()
 var toggle := FlipSwitch.new()
-var pump := PadButton.round_button("", 50.0)
+var pump := PadButton.round_button("", 54.0)
 var cord := PullCord.new()
 
 var _names: Array[Label] = []

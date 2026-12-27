@@ -250,19 +250,20 @@ static func _blocks() -> ArrayMesh:
 	if mesh != null:
 		return mesh
 	var st := MeshFactory.begin()
-	var word := "TINBOX"
+	var word := "AWIKWOKBOXX"
+	var turns := [0.10, -0.08, 0.12, -0.10, 0.07, -0.11, 0.09, -0.12, 0.08, -0.09, 0.11]
 	for i in word.length():
-		var turned := Basis(Vector3.UP, [0.12, -0.08, 0.16, -0.14, 0.06, -0.1][i])
-		var at := Vector3((i - 2.5) * 1.22, 0.52, 0.3)
-		var paint := UiStyle.INK.darkened(0.08) if i < 3 else UiStyle.AMBER.darkened(0.06)
-		MeshFactory.box(st, at, Vector3.ONE * 1.04, paint, Vector2.ONE, turned)
+		var turned := Basis(Vector3.UP, turns[i])
+		var at := Vector3((i - (word.length() - 1) * 0.5) * 0.74, 0.34, 0.3)
+		var paint := UiStyle.INK.darkened(0.08) if i < 7 else UiStyle.AMBER.darkened(0.06)
+		MeshFactory.box(st, at, Vector3.ONE * 0.64, paint, Vector2.ONE, turned)
 		var lines: PackedStringArray = PixelFont.GLYPHS[word[i]].split("/")
-		var dot := 0.115
+		var dot := 0.072
 		for y in lines.size():
 			for x in lines[y].length():
 				if lines[y][x] != "#":
 					continue
-				var low := Vector3((x - lines[y].length() * 0.5) * dot, (3.5 - y - 1.0) * dot, 0.53)
+				var low := Vector3((x - lines[y].length() * 0.5) * dot, (3.5 - y - 1.0) * dot, 0.33)
 				var corners: Array[Vector3] = []
 				for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
 					corners.append(at + turned * (low + Vector3(corner.x, corner.y, 0) * dot))

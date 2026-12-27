@@ -4,8 +4,8 @@ extends ControlPad
 # steering wheel on the left, two pedals on the right
 
 var wheel := SteeringWheel.new()
-var brake := PadButton.pedal(Vector2(112, 146))
-var gas := PadButton.pedal(Vector2(112, 200))
+var brake := PadButton.pedal(Vector2(130, 164))
+var gas := PadButton.pedal(Vector2(130, 214))
 
 
 func _init() -> void:
@@ -62,8 +62,8 @@ func _step_on(index: int, at: Vector2) -> void:
 
 
 func _arrange() -> void:
-	wheel.position = Vector2(left_x(0.25), size.y * 0.5 + 8.0) - wheel.size * 0.5
+	wheel.position = Vector2(left_x(0.25), size.y * 0.5 + 12.0) - wheel.size * 0.5
 	var middle := right_x(0.75)
-	var floor_y := size.y * 0.5 + 102.0
+	var floor_y := size.y * 0.5 + 114.0
 	brake.position = Vector2(middle - 8.0 - brake.size.x, floor_y - brake.size.y)
 	gas.position = Vector2(middle + 8.0, floor_y - gas.size.y)

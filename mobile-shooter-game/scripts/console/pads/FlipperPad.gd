@@ -3,7 +3,7 @@ extends ControlPad
 
 # one big button for each flipper, and a plunger to pull down and let go
 
-const BUTTON_RADIUS := 82.0
+const BUTTON_RADIUS := 92.0
 const SHARE := 0.38
 const KEY_PULL_SPEED := 0.9
 
@@ -107,6 +107,6 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	left.position = Vector2(left_x(0.2), size.y * 0.5 + 6.0) - left.size * 0.5
-	right.position = Vector2(right_x(0.8), size.y * 0.5 + 6.0) - right.size * 0.5
-	plunger.position = Vector2((size.x - plunger.size.x) * 0.5, size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 4.0)
+	left.position = Vector2(left_x(0.2), size.y * 0.5 + 12.0) - left.size * 0.5
+	right.position = Vector2(right_x(0.8), size.y * 0.5 + 12.0) - right.size * 0.5
+	plunger.position = Vector2((size.x - plunger.size.x) * 0.5, size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 6.0)

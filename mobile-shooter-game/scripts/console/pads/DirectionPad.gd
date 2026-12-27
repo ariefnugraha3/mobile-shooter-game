@@ -3,8 +3,8 @@ extends Control
 
 signal tapped(direction: Vector2i)
 
-const RADIUS := 98.0
-const DEADZONE := 14.0
+const RADIUS := 112.0
+const DEADZONE := 15.0
 
 const CrossShader := preload("res://shaders/dpad.gdshader")
 const SocketShader := preload("res://shaders/socket.gdshader")
@@ -27,7 +27,7 @@ func _init() -> void:
 	add_child(_socket)
 	_cross.size = size
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cross.material = MaterialFactory.shader(CrossShader, {&"size": size.x})
+	_cross.material = MaterialFactory.shader(CrossShader, {&"size": size.x, &"reach": RADIUS * 0.75})
 	add_child(_cross)
 
 

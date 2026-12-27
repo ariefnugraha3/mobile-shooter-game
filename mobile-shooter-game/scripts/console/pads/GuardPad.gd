@@ -3,7 +3,7 @@ extends ControlPad
 
 # a punch button for each thumb, and a slide with three places for the guard between them
 
-const BUTTON_RADIUS := 74.0
+const BUTTON_RADIUS := 82.0
 const SHARE := 0.285
 
 var left := PadButton.round_button("", BUTTON_RADIUS)
@@ -91,6 +91,6 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	left.position = Vector2(left_x(0.145), size.y * 0.5 + 6.0) - left.size * 0.5
-	right.position = Vector2(right_x(0.855), size.y * 0.5 + 6.0) - right.size * 0.5
-	guard.position = (size - guard.size) * 0.5 + Vector2(0, 4.0)
+	left.position = Vector2(left_x(0.143), size.y * 0.5 + 12.0) - left.size * 0.5
+	right.position = Vector2(right_x(0.857), size.y * 0.5 + 12.0) - right.size * 0.5
+	guard.position = (size - guard.size) * 0.5 + Vector2(0, 8.0)

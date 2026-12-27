@@ -46,6 +46,6 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	reel.position = Vector2((size.x - reel.size.x) * 0.5, size.y - reel.size.y - 10.0)
+	reel.position = Vector2((size.x - reel.size.x) * 0.5, size.y - reel.size.y - 8.0)
 	_prints[0].position = Vector2(left_x(0.16) - SIDE_PRINT * 0.5, size.y * 0.5 - 16.0)
 	_prints[1].position = Vector2(right_x(0.84) - SIDE_PRINT * 0.5, size.y * 0.5 - 16.0)

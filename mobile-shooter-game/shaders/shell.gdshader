@@ -3,9 +3,9 @@ shader_type canvas_item;
 // moulded plastic console body, optionally with coloured grips on both sides
 uniform vec2 size = vec2(720.0, 1280.0);
 uniform float radius = 44.0;
-uniform vec3 left_color : source_color = vec3(0.1, 0.65, 0.85);
+uniform vec3 left_color : source_color = vec3(0.424, 0.259, 0.851);
 uniform vec3 mid_color : source_color = vec3(0.17, 0.18, 0.2);
-uniform vec3 right_color : source_color = vec3(1.0, 0.33, 0.28);
+uniform vec3 right_color : source_color = vec3(0.941, 0.486, 0.118);
 uniform float grip = 0.0;
 uniform float gloss = 0.0;
 

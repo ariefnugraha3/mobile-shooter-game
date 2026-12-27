@@ -5,8 +5,8 @@ extends Control
 
 signal flipped
 
-const SLOT := Vector2(156, 92)
-const AREA := Vector2(176, 122)
+const SLOT := Vector2(162, 108)
+const AREA := Vector2(174, 140)
 const SPRING := 420.0
 const DAMPING := 26.0
 const PUSH_FADE := 5.0

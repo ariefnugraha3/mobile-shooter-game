@@ -8,9 +8,10 @@ signal booting
 signal booted
 signal settings_changed
 
-enum SettingsPage { NONE, LIST, REMOVE_ADS, CREDITS }
+enum SettingsPage { NONE, LIST, REMOVE_ADS, PRIVACY, CREDITS }
 
-const SETTINGS_COUNT := 5
+const SETTINGS_COUNT := 6
+const CREDITS_PAGES := 4
 const BOOT_TIME := 1.7
 const LAUNCH_TIME := 0.42
 const FOV := 20.0
@@ -36,6 +37,7 @@ var index := 0
 var is_booting := false
 var settings_page := SettingsPage.NONE
 var settings_index := 0
+var credits_page := 0
 var is_settings_open: bool:
 	get:
 		return settings_page != SettingsPage.NONE
@@ -180,26 +182,59 @@ func settings_ok() -> void:
 					console.audio.play(&"move")
 					settings_changed.emit()
 				4:
+					settings_page = SettingsPage.PRIVACY
+					console.audio.play(&"move")
+					settings_changed.emit()
+				5:
+					credits_page = 0
 					settings_page = SettingsPage.CREDITS
 					console.audio.play(&"move")
 					settings_changed.emit()
 		SettingsPage.REMOVE_ADS:
 			if not console.shop.is_owned:
 				console.shop.buy()
+		SettingsPage.PRIVACY:
+			if ShopConfig.PRIVACY_URL != "":
+				open_privacy_url()
+			else:
+				settings_page = SettingsPage.LIST
+				console.audio.play(&"move")
+				settings_changed.emit()
 		SettingsPage.CREDITS:
-			settings_page = SettingsPage.LIST
-			console.audio.play(&"move")
-			settings_changed.emit()
+			if credits_page < CREDITS_PAGES - 1:
+				step_credits(1)
+			else:
+				settings_page = SettingsPage.LIST
+				console.audio.play(&"move")
+				settings_changed.emit()
 
 
 func settings_back() -> void:
 	match settings_page:
-		SettingsPage.REMOVE_ADS, SettingsPage.CREDITS:
+		SettingsPage.REMOVE_ADS, SettingsPage.PRIVACY, SettingsPage.CREDITS:
 			settings_page = SettingsPage.LIST
 			console.audio.play(&"move")
 			settings_changed.emit()
 		SettingsPage.LIST:
 			close_settings()
+
+
+func step_credits(by: int) -> void:
+	if settings_page != SettingsPage.CREDITS:
+		return
+	var next := clampi(credits_page + by, 0, CREDITS_PAGES - 1)
+	if next == credits_page:
+		return
+	credits_page = next
+	console.audio.play(&"move")
+	settings_changed.emit()
+
+
+func open_privacy_url() -> void:
+	if ShopConfig.PRIVACY_URL == "":
+		return
+	console.audio.play(&"move")
+	OS.shell_open(ShopConfig.PRIVACY_URL)
 
 
 func suspend() -> void:
@@ -296,6 +331,10 @@ func _on_start_button() -> void:
 func _on_cross(by: Vector2i) -> void:
 	if not is_settings_open:
 		move(by)
+		return
+	if settings_page == SettingsPage.CREDITS:
+		if by.x != 0:
+			step_credits(by.x)
 		return
 	if settings_page != SettingsPage.LIST:
 		return

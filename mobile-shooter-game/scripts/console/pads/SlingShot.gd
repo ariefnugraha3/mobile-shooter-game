@@ -5,9 +5,9 @@ extends ColorRect
 
 signal let_go(pull: Vector2)
 
-const AREA := Vector2(356, 234)
-const REST := Vector2(178, 42)
-const REACH := Vector2(132, 154)
+const AREA := Vector2(364, 248)
+const REST := Vector2(182, 44)
+const REACH := Vector2(134, 162)
 # less than this is a change of mind
 const LEAST := 0.05
 const SNAP := 26.0

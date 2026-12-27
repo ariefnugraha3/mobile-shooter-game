@@ -15,7 +15,7 @@ const DARK := Color("2c2e34")
 const BRASS := Color("c99a35")
 const WOOD := Color("6d4a34")
 const CREAM := Color("e8dfc6")
-# round, square, pointed and standing on its corner, as on the drums
+# star, twin bars, chevron and bowtie, as on the drums
 const COLORS := [Color("dc4a38"), Color("3f86d8"), Color("f0bc34"), Color("46ab5c")]
 const COATS := [Color("b03a34"), Color("3b5a94"), Color("3f7a52"), Color("8a4a80")]
 
@@ -59,17 +59,18 @@ static func pin(column: int) -> ArrayMesh:
 	var st := MeshFactory.begin()
 	match column:
 		0:
-			MeshFactory.cone(st, Vector3.ZERO, 0.36, 0.33, 0.2, 10, color)
-			MeshFactory.cone(st, Vector3(0, 0.2, 0), 0.2, 0.17, 0.06, 10, CREAM)
+			_star(st, 0.44, 0.21, 0.0, 0.2, color)
+			_star(st, 0.22, 0.11, 0.2, 0.06, CREAM)
 		1:
-			MeshFactory.box(st, Vector3(0, 0.1, 0), Vector3(0.62, 0.2, 0.62), color, Vector2(0.92, 0.92))
-			MeshFactory.box(st, Vector3(0, 0.22, 0), Vector3(0.3, 0.06, 0.3), CREAM)
+			for side: float in [-1.0, 1.0]:
+				MeshFactory.box(st, Vector3(0, 0.1, side * 0.18), Vector3(0.66, 0.2, 0.21), color, Vector2(0.92, 0.92))
+				MeshFactory.box(st, Vector3(0, 0.22, side * 0.18), Vector3(0.38, 0.06, 0.09), CREAM)
 		2:
-			for part: Array in [[0.46, 0.0, 0.2, color], [0.22, 0.2, 0.06, CREAM]]:
-				_wedge(st, part[0], part[1], part[2], part[3])
+			_chevron(st, 0.42, 0.24, 0.0, 0.2, color)
+			_chevron(st, 0.25, 0.12, 0.2, 0.06, CREAM, Vector3(0, 0, 0.04))
 		_:
-			MeshFactory.box(st, Vector3(0, 0.1, 0), Vector3(0.52, 0.2, 0.52), color, Vector2(0.92, 0.92), Basis(Vector3.UP, PI * 0.25))
-			MeshFactory.box(st, Vector3(0, 0.22, 0), Vector3(0.25, 0.06, 0.25), CREAM, Vector2.ONE, Basis(Vector3.UP, PI * 0.25))
+			_bowtie(st, 0.38, 0.28, 0.0, 0.2, color)
+			MeshFactory.box(st, Vector3(0, 0.22, 0), Vector3(0.22, 0.07, 0.22), CREAM)
 	return MeshFactory.store(key, st)
 
 
@@ -84,13 +85,14 @@ static func tooth(column: int) -> ArrayMesh:
 	MeshFactory.box(st, Vector3(0, 0.02, 0.0), Vector3(1.08, 0.08, 0.1), COLORS[column])
 	match column:
 		0:
-			MeshFactory.cone(st, Vector3(0, 0, 0.38), 0.2, 0.2, 0.05, 10, COLORS[column])
+			_star(st, 0.25, 0.12, 0.0, 0.05, COLORS[column], Vector3(0, 0, 0.38))
 		1:
-			MeshFactory.box(st, Vector3(0, 0.02, 0.38), Vector3(0.34, 0.06, 0.34), COLORS[column])
+			for side: float in [-1.0, 1.0]:
+				MeshFactory.box(st, Vector3(0, 0.02, 0.38 + side * 0.14), Vector3(0.42, 0.06, 0.09), COLORS[column])
 		2:
-			_wedge(st, 0.25, 0.0, 0.05, COLORS[column], Vector3(0, 0, 0.38))
+			_chevron(st, 0.24, 0.13, 0.0, 0.05, COLORS[column], Vector3(0, 0, 0.38))
 		_:
-			MeshFactory.box(st, Vector3(0, 0.02, 0.38), Vector3(0.29, 0.06, 0.29), COLORS[column], Vector2.ONE, Basis(Vector3.UP, PI * 0.25))
+			_bowtie(st, 0.22, 0.16, 0.0, 0.05, COLORS[column], Vector3(0, 0, 0.38))
 	return MeshFactory.store(key, st)
 
 
@@ -187,17 +189,58 @@ static func _strip(st: SurfaceTool, from: float, to: float, a: float, b: float, 
 	MeshFactory.tri(st, low + x, high + y, high + x, color, Vector3((from + to) * 0.5, 0, 0))
 
 
-# a flat three-cornered block, its point towards -z
-static func _wedge(st: SurfaceTool, wide: float, low: float, high: float, color: Color, at := Vector3.ZERO) -> void:
-	var points: Array[Vector3] = []
-	for i in 3:
-		points.append(at + Vector3(sin(TAU * i / 3.0), 0, -cos(TAU * i / 3.0)) * wide + Vector3(0, low, wide * 0.18))
+# a flat five-pointed star prism, top point towards -z
+static func _star(st: SurfaceTool, outer: float, inner: float, low: float, high: float, color: Color, at := Vector3.ZERO) -> void:
+	var center := at + Vector3(0, low, outer * 0.06)
 	var up := Vector3(0, high, 0)
-	var inside := at + Vector3(0, low + high * 0.5, wide * 0.18)
-	MeshFactory.tri(st, points[0] + up, points[1] + up, points[2] + up, color, inside)
-	for i in 3:
+	var inside := center + up * 0.5
+	var rim: Array[Vector3] = []
+	for i in 10:
+		var angle := TAU * i / 10.0
+		var r := outer if i % 2 == 0 else inner
+		rim.append(center + Vector3(sin(angle), 0, -cos(angle)) * r)
+	for i in 10:
+		var a := rim[i]
+		var b := rim[(i + 1) % 10]
+		MeshFactory.tri(st, center + up, a + up, b + up, color, inside)
+		MeshFactory.tri(st, a, b, b + up, color.darkened(0.12), inside)
+		MeshFactory.tri(st, a, b + up, a + up, color.darkened(0.12), inside)
+
+
+# a parade chevron prism pointing towards -z, built from two convex arms
+static func _chevron(st: SurfaceTool, span: float, thick: float, low: float, high: float, color: Color, at := Vector3.ZERO) -> void:
+	var top := at + Vector3(0, low, -span * 0.72)
+	var inner_top := top + Vector3(0, 0, thick)
+	var outer_z := at.z + span * 0.22
+	var inner_z := outer_z + thick
+	for side: float in [-1.0, 1.0]:
+		var wing_out := Vector3(at.x + side * span * 0.9, at.y + low, outer_z)
+		var wing_in := Vector3(at.x + side * span * 0.9, at.y + low, inner_z)
+		_prism(st, [top, wing_out, wing_in, inner_top], high, color)
+
+
+# two opposing triangular wings meeting at a center knot
+static func _bowtie(st: SurfaceTool, half_x: float, half_z: float, low: float, high: float, color: Color, at := Vector3.ZERO) -> void:
+	var mid := at + Vector3(0, low, 0)
+	for side: float in [-1.0, 1.0]:
+		var a := mid + Vector3(side * half_x, 0, -half_z)
+		var b := mid + Vector3(side * half_x, 0, half_z)
+		_prism(st, [mid, a, b], high, color)
+	MeshFactory.cone(st, mid, half_z * 0.44, half_z * 0.44, high, 8, color.lightened(0.05))
+
+
+# extrudes a convex polygon lying in the xz plane upward by `high`
+static func _prism(st: SurfaceTool, points: Array[Vector3], high: float, color: Color) -> void:
+	var up := Vector3(0, high, 0)
+	var inside := Vector3.ZERO
+	for p in points:
+		inside += p
+	inside = inside / float(points.size()) + up * 0.5
+	for i in range(1, points.size() - 1):
+		MeshFactory.tri(st, points[0] + up, points[i] + up, points[i + 1] + up, color, inside)
+	for i in points.size():
 		var a := points[i]
-		var b := points[(i + 1) % 3]
+		var b := points[(i + 1) % points.size()]
 		MeshFactory.tri(st, a, b, b + up, color.darkened(0.12), inside)
 		MeshFactory.tri(st, a, b + up, a + up, color.darkened(0.12), inside)
 

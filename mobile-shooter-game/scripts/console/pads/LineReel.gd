@@ -4,7 +4,7 @@ extends ColorRect
 # a taut string that comes in from the sky and winds up on a tin can. pulling it down by hand
 # brings it in, letting go lets it run. games take the strokes made since they last asked
 
-const AREA := Vector2(270, 236)
+const AREA := Vector2(304, 252)
 # one stroke of the hand
 const STROKE := 200.0
 const KEY_SPEED := 2.2

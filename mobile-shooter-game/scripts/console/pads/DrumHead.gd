@@ -5,11 +5,11 @@ extends ColorRect
 
 signal struck
 
-enum Sign { ROUND, SQUARE, POINT, CORNER }
+enum Sign { STAR, BARS, CHEVRON, BOWTIE }
 
-const SIZE := 166.0
+const SIZE := 174.0
 const FADE := 7.0
-const REACH := 36.0
+const REACH := 40.0
 
 const DrumShader := preload("res://shaders/drum.gdshader")
 
@@ -33,23 +33,44 @@ class Mark extends Control:
 	func _draw() -> void:
 		var middle := size * 0.5
 		match sign_kind:
-			Sign.ROUND:
-				draw_circle(middle, REACH * 0.8, color, true, -1.0, true)
-			Sign.SQUARE:
-				draw_rect(Rect2(middle - Vector2.ONE * REACH * 0.72, Vector2.ONE * REACH * 1.44), color)
-			Sign.POINT:
-				_points(middle + Vector2(0, REACH * 0.18), 3, REACH, -PI * 0.5)
+			Sign.STAR:
+				var center := middle + Vector2(0, REACH * 0.06)
+				for i in 5:
+					var a := -PI * 0.5 + TAU * i / 5.0
+					var mid := a + PI / 5.0
+					var next := a + TAU / 5.0
+					var outer_a := center + Vector2.from_angle(a) * REACH
+					var inner := center + Vector2.from_angle(mid) * (REACH * 0.44)
+					var outer_b := center + Vector2.from_angle(next) * REACH
+					draw_colored_polygon(PackedVector2Array([center, outer_a, inner]), color)
+					draw_colored_polygon(PackedVector2Array([center, inner, outer_b]), color)
+			Sign.BARS:
+				var wide := REACH * 1.62
+				var tall := REACH * 0.46
+				var gap := REACH * 0.44
+				for side: float in [-1.0, 1.0]:
+					draw_rect(Rect2(middle + Vector2(-wide * 0.5, side * gap - tall * 0.5), Vector2(wide, tall)), color)
+			Sign.CHEVRON:
+				var top := middle + Vector2(0, -REACH * 0.72)
+				var inner_top := middle + Vector2(0, -REACH * 0.22)
+				var span := REACH * 0.88
+				var outer_y := middle.y + REACH * 0.24
+				var inner_y := middle.y + REACH * 0.74
+				draw_colored_polygon(PackedVector2Array([
+					top, inner_top, Vector2(middle.x - span, inner_y), Vector2(middle.x - span, outer_y)]), color)
+				draw_colored_polygon(PackedVector2Array([
+					top, Vector2(middle.x + span, outer_y), Vector2(middle.x + span, inner_y), inner_top]), color)
 			_:
-				_points(middle, 4, REACH, 0.0)
+				var half_x := REACH * 0.88
+				var half_y := REACH * 0.62
+				draw_colored_polygon(PackedVector2Array([
+					middle + Vector2(-half_x, -half_y), middle, middle + Vector2(-half_x, half_y)]), color)
+				draw_colored_polygon(PackedVector2Array([
+					middle + Vector2(half_x, -half_y), middle + Vector2(half_x, half_y), middle]), color)
+				draw_circle(middle, REACH * 0.24, color, true, -1.0, true)
 
-	func _points(at: Vector2, count: int, reach: float, turn: float) -> void:
-		var points := PackedVector2Array()
-		for i in count:
-			points.append(at + Vector2.from_angle(turn + TAU * i / count) * reach)
-		draw_colored_polygon(points, color)
 
-
-func _init(kind := Sign.ROUND, tone := Color.WHITE, shortcut := KEY_NONE) -> void:
+func _init(kind := Sign.STAR, tone := Color.WHITE, shortcut := KEY_NONE) -> void:
 	key = shortcut
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2.ONE * SIZE

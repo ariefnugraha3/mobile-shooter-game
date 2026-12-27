@@ -5,8 +5,8 @@ extends Control
 
 signal tapped
 
-const DOME := 172.0
-const KNOB := 62.0
+const DOME := 188.0
+const KNOB := 68.0
 const RISE := 9.0
 const TRAVEL_SPEED := 9.0
 

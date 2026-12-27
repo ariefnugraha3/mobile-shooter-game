@@ -3,7 +3,7 @@ extends ControlPad
 
 # the dial of a safe, and a big button to hold while somebody is looking
 
-const BUTTON_RADIUS := 74.0
+const BUTTON_RADIUS := 88.0
 
 var dial := DialKnob.new()
 var hide_button := PadButton.round_button("", BUTTON_RADIUS)
@@ -76,5 +76,5 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	dial.position = Vector2(left_x(0.25) + 4.0, size.y * 0.5 + 20.0) - dial.size * 0.5
-	hide_button.position = Vector2(right_x(0.75), size.y * 0.5 + 6.0) - hide_button.size * 0.5
+	dial.position = Vector2(left_x(0.25) + 4.0, size.y * 0.5 + 18.0) - dial.size * 0.5
+	hide_button.position = Vector2(right_x(0.75), size.y * 0.5 + 10.0) - hide_button.size * 0.5

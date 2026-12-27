@@ -11,8 +11,8 @@ enum Lamp { OFF, RINGING, URGENT, TALKING, DONE }
 
 const COUNT := 8
 const COLUMNS := 4
-const GAP := Vector2(138, 112)
-const AREA := Vector2(126, 104)
+const GAP := Vector2(140, 120)
+const AREA := Vector2(134, 114)
 # how far from a hole a thumb still means it
 const NEAR := 96.0
 const COLORS: Array[Color] = [Color("dc4a38"), Color("3f86d8"), Color("f0bc34"), Color("46ab5c")]
@@ -85,6 +85,8 @@ class Wires extends Control:
 
 func _init() -> void:
 	super()
+	takes_corner = true
+	takes_right_corner = true
 	for i in COUNT:
 		var jack := ColorRect.new()
 		jack.size = AREA
@@ -147,7 +149,7 @@ func show_jack(jack: int, cord: int, lamp: Lamp) -> void:
 func middle(jack: int) -> Vector2:
 	var col := jack % COLUMNS
 	var anchor := left_x(0.5) if col < 2 else right_x(0.5)
-	return Vector2(anchor + (col - (COLUMNS - 1) * 0.5) * GAP.x, size.y - 14.0 - AREA.y * 0.5 - (1 - jack / COLUMNS) * GAP.y)
+	return Vector2(anchor + (col - (COLUMNS - 1) * 0.5) * GAP.x, size.y - 12.0 - AREA.y * 0.5 - (1 - jack / COLUMNS) * GAP.y)
 
 
 # -1 if it is too far from all of them

@@ -3,9 +3,9 @@ extends ControlPad
 
 # the back of a camera: a pane to point it with, a wheel to zoom and the shutter
 
-const PANE := Vector2(334, 226)
-const WHEEL := Vector2(92, 196)
-const BUTTON_RADIUS := 62.0
+const PANE := Vector2(342, 242)
+const WHEEL := Vector2(100, 210)
+const BUTTON_RADIUS := 74.0
 # how far a thumb pushes the wheel from one end to the other, and how much a rib is
 const ZOOM_STROKE := 230.0
 const RIB := 24.0
@@ -136,9 +136,9 @@ func _tint(part: ColorRect, key: StringName, value: Variant) -> void:
 
 
 func _arrange() -> void:
-	var middle := 46.0 + (size.y - 46.0) * 0.5
-	_pane.position = Vector2(18.0, middle - PANE.y * 0.5 - 1.0)
-	_wheel.position = Vector2(right_x(0.5) + 24.0, middle - WHEEL.y * 0.5 - 14.0)
-	shutter.position = Vector2(size.x - 24.0 - shutter.size.x, middle - 26.0 - shutter.size.y * 0.5)
+	var middle := 44.0 + (size.y - 44.0) * 0.5
+	_pane.position = Vector2(14.0, middle - PANE.y * 0.5)
+	_wheel.position = Vector2(right_x(0.5) + 18.0, middle - WHEEL.y * 0.5 - 12.0)
+	shutter.position = Vector2(size.x - 16.0 - shutter.size.x, middle - 16.0 - shutter.size.y * 0.5)
 	_prints[0].position = Vector2(_wheel.position.x + WHEEL.x * 0.5 - 70.0, _wheel.position.y + WHEEL.y + 2.0)
-	_prints[1].position = Vector2(shutter.position.x + shutter.size.x * 0.5 - 70.0, shutter.position.y + shutter.size.y - 8.0)
+	_prints[1].position = Vector2(shutter.position.x + shutter.size.x * 0.5 - 70.0, shutter.position.y + shutter.size.y - 10.0)

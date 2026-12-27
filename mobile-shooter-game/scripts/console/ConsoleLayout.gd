@@ -4,7 +4,7 @@ extends Control
 const EDGE := 9
 const BRAND_HALF_WIDTH := 170.0
 # on a two-tone shell the seam runs between the halves
-const BRAND := ["TIN", "BOX"]
+const BRAND := ["AWIKWOK", "BOXX"]
 const MAX_RENDER_SCALE := 1.5
 
 var skin: Dictionary
@@ -13,16 +13,15 @@ var skin: Dictionary
 
 
 func _ready() -> void:
-	# glass lens, one corner rounder than the rest
+	# symmetric dark glass lens around the screen
 	var lens := UiStyle.padded(UiStyle.box(UiStyle.BEZEL, 20, 2, Color("33353c")), 9, 8)
-	lens.corner_radius_bottom_right = 36
 	lens.content_margin_bottom = 10
 	lens.shadow_color = Color(0, 0, 0, 0.35)
 	lens.shadow_size = 5
 	%ScreenBezel.add_theme_stylebox_override("panel", lens)
 
 	%Brand.text = "".join(BRAND)
-	%Brand.add_theme_font_override("font", UiStyle.print_font(0.22, 2))
+	%Brand.add_theme_font_override("font", UiStyle.print_font(0.08, 2))
 	var start_print: Label = %StartPill.get_node("Print")
 	start_print.add_theme_font_override("font", UiStyle.print_font(0.0, 1))
 	%StartPill.tapped.connect(_console.press_start)
@@ -78,8 +77,8 @@ func _arrange_pill() -> void:
 	var right_x := ControlPad.edge_right(width, 0.75)
 	%StartPill.anchor_left = 0.0
 	%StartPill.anchor_right = 0.0
-	%StartPill.offset_left = right_x - 44.0
-	%StartPill.offset_right = right_x + 34.0
+	%StartPill.offset_left = right_x - 48.0
+	%StartPill.offset_right = right_x + 40.0
 
 
 # device pixels per canvas pixel, capped to keep baked textures small

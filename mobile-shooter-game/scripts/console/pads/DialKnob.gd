@@ -3,7 +3,7 @@ extends Control
 
 # a combination dial without an end stop. games take the turns made since they last asked
 
-const RADIUS := 104.0
+const RADIUS := 114.0
 const SHADOW := 26.0
 # this close to the middle a stroke says little about the angle
 const HUB := 26.0

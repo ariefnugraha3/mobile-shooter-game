@@ -87,7 +87,7 @@ func lift(index: int) -> void:
 
 
 func _arrange() -> void:
-	var top := size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 4.0
+	var top := size.y * 0.5 - NotchLever.SLOT.y * 0.5 + 6.0
 	throttle.position = Vector2(left_x(0.2) - throttle.size.x * 0.5, top)
 	brake.position = Vector2(right_x(0.8) - brake.size.x * 0.5, top)
 	cord.position = Vector2((size.x - cord.size.x) * 0.5, top)

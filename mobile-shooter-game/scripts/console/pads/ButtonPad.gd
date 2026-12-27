@@ -5,14 +5,14 @@ extends ControlPad
 
 enum Mode { SHELF, SETTINGS }
 
-const START_RADIUS := 74.0
-const ACTION_RADIUS := 44.0
+const START_RADIUS := 90.0
+const ACTION_RADIUS := 56.0
 
 var mode := Mode.SHELF
 var cross := DirectionPad.new()
-var start := PadButton.round_button("START", START_RADIUS, 26)
-var ok := PadButton.round_button("OK", ACTION_RADIUS, 24)
-var back := PadButton.round_button("BACK", ACTION_RADIUS, 19)
+var start := PadButton.round_button("START", START_RADIUS, 31)
+var ok := PadButton.round_button("OK", ACTION_RADIUS, 28)
+var back := PadButton.round_button("BACK", ACTION_RADIUS, 22)
 
 var _mode_tween: Tween
 
@@ -128,10 +128,10 @@ func _nearest_action(at: Vector2) -> PadButton:
 
 
 func _arrange() -> void:
-	var middle := Vector2(left_x(0.25), size.y * 0.5 + 8.0)
+	var middle := Vector2(left_x(0.25), size.y * 0.5 + 12.0)
 	cross.position = middle - cross.size * 0.5
 	var rx := right_x(0.75)
-	start.position = Vector2(rx, size.y * 0.5 + 6.0) - start.size * 0.5
-	var right_mid := Vector2(rx, size.y * 0.5 + 8.0)
-	ok.position = right_mid + Vector2(56, -24) - ok.size * 0.5
-	back.position = right_mid + Vector2(-56, 26) - back.size * 0.5
+	start.position = Vector2(rx, size.y * 0.5 + 12.0) - start.size * 0.5
+	var right_mid := Vector2(rx, size.y * 0.5 + 12.0)
+	ok.position = right_mid + Vector2(64, -26) - ok.size * 0.5
+	back.position = right_mid + Vector2(-64, 28) - back.size * 0.5
