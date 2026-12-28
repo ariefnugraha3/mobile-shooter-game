@@ -24,6 +24,7 @@ var is_swapping := false
 var shop := Shop.new()
 var breaks := AdBreaks.new()
 var reminder := ReminderScheduler.new()
+var bgm := ConsoleBgm.new()
 
 var _modal_layer: CanvasLayer
 var _confirm_layer: CanvasLayer
@@ -41,6 +42,8 @@ var _menu_pad_visual := false
 var _menu_sync_queued := false
 var _bay_tween: Tween
 var _bay_part_tweens: Array[Tween] = []
+var _last_hurt := -1.0
+var _shaders_warmed := false
 # reference-counted hold reasons so overlapping modals/ads never release hold prematurely
 var _hold_reasons: Dictionary = {}
 var _is_held: bool:
@@ -66,6 +69,8 @@ func _ready() -> void:
 	Engine.physics_ticks_per_second = tick_rate(DisplayServer.screen_get_refresh_rate())
 	audio.build()
 	audio.set_muted(save.muted)
+	audio.set_music_muted(save.music_muted)
+	add_child(bgm)
 	add_child(shop)
 	shop.open(save, picture)
 	save.recorded.connect(breaks.run_ended)
@@ -141,7 +146,9 @@ func _notification(what: int) -> void:
 			if GraphicsQuality.is_mobile_platform():
 				_suspend()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_shaders_warmed = false
 			audio.set_suspended(false)
+			bgm.set_paused(false)
 			reminder.on_app_active()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			_save_before_exit()
@@ -375,6 +382,7 @@ func insert(id: StringName) -> void:
 		save.last_played = id
 		save.write()
 	audio.stop_loops()
+	bgm.stop_theme(false)
 	audio.play(&"insert")
 	cartridge.process_mode = Node.PROCESS_MODE_DISABLED
 	_kill_bay_tweens()
@@ -408,6 +416,12 @@ func toggle_mute() -> void:
 	save.write()
 	audio.set_muted(save.muted)
 	sound_changed.emit()
+
+
+func toggle_music() -> void:
+	save.music_muted = not save.music_muted
+	save.write()
+	audio.set_music_muted(save.music_muted)
 
 
 func toggle_notifications() -> void:
@@ -454,11 +468,15 @@ func apply_quality(preset: GraphicsQuality.Preset, persist := true) -> void:
 		picture.msaa_3d = GraphicsQuality.effective_msaa_3d(0)
 		picture.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		picture.scaling_3d_scale = GraphicsQuality.effective_resolution_scale(clean)
+	Engine.max_physics_steps_per_frame = GraphicsQuality.max_physics_steps(clean)
 	quality_changed.emit(clean)
 
 
 # red frame around the playfield
 func set_hurt(amount: float) -> void:
+	if amount == _last_hurt:
+		return
+	_last_hurt = amount
 	(screen.material as ShaderMaterial).set_shader_parameter(&"hurt", amount)
 
 
@@ -477,6 +495,7 @@ func _plug_in(id: StringName) -> void:
 		if old != null:
 			old.get_parent().remove_child(old)
 			old.queue_free()
+	MeshFactory.trim_for_cartridge()
 	set_hurt(0.0)
 	var info := Cartridges.find(id)
 	pad = info.pad.new()
@@ -493,6 +512,12 @@ func _plug_in(id: StringName) -> void:
 		(cartridge as Home).booted.connect(_on_home_booted, CONNECT_ONE_SHOT)
 	picture.add_child(cartridge)
 	picture.move_child(cartridge, 0)
+	if id == Cartridges.HOME and cartridge is Home and (cartridge as Home).is_booting:
+		bgm.stop_theme(true)
+	elif ConsoleBgm.has_theme(id):
+		bgm.play_theme(id)
+	else:
+		bgm.stop_theme(true)
 	cartridge_changed.emit(id)
 
 
@@ -720,9 +745,12 @@ func _on_menu_cancel() -> void:
 # a shader compiles when it is first drawn, which would freeze the first shot of a
 # game. so everything is drawn once in its light while the picture is still black
 func _warm_up() -> void:
+	if _shaders_warmed:
+		return
 	var camera := picture.get_camera_3d()
 	if camera == null:
 		return
+	_shaders_warmed = true
 	var probe := Node3D.new()
 	probe.position.z = -(camera.near + 5.0)
 	probe.scale = Vector3.ONE * 0.1
@@ -761,8 +789,10 @@ func _take_break() -> void:
 		return
 	_push_hold(&"ad")
 	audio.stop_loops()
+	bgm.set_paused(true)
 	await shop.ads.show_ad()
 	audio.set_suspended(false)
+	bgm.set_paused(false)
 	_pop_hold(&"ad")
 
 
@@ -808,6 +838,7 @@ func _sync_hold() -> void:
 		pad.process_mode = mode
 	if cartridge != null:
 		cartridge.process_mode = mode
+	bgm.set_ducked(held and not _hold_reasons.has(&"ad"))
 	sync_menu_pad()
 
 
@@ -819,6 +850,7 @@ func _suspend() -> void:
 	if menu_pad != null:
 		menu_pad.reset()
 	audio.set_suspended(true)
+	bgm.set_paused(true)
 	if save != null:
 		save.write()
 		reminder.on_app_background(save.language, _last_game_title())
@@ -826,12 +858,15 @@ func _suspend() -> void:
 
 func _save_before_exit() -> void:
 	audio.stop_loops()
+	bgm.stop_theme(true)
 	if save != null:
 		save.write()
 		reminder.on_app_background(save.language, _last_game_title())
 
 
 func _on_home_booted() -> void:
+	if cartridge != null and cartridge.id == Cartridges.HOME:
+		bgm.play_theme(Cartridges.HOME)
 	if reminder.maybe_request_permission():
 		save.notification_prompted = true
 		save.write()

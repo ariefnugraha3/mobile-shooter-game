@@ -116,12 +116,14 @@ func score() -> int:
 func advice() -> String:
 	if state != State.PLAYING or phase != Phase.WORKING or exchange.linked > 3:
 		return ""
-	if exchange.houses.any(func(one: Exchange.House) -> bool: return one.state == Exchange.State.DONE):
-		return "HUNG UP: PULL IT"
+	for one in exchange.houses:
+		if one.state == Exchange.State.DONE:
+			return "HUNG UP: PULL IT"
 	if pad.chosen >= 0:
 		return "NOW WHOM THEY WANT"
-	if exchange.houses.any(func(one: Exchange.House) -> bool: return one.state == Exchange.State.RINGING):
-		return "START AT THE CALLER"
+	for one in exchange.houses:
+		if one.state == Exchange.State.RINGING:
+			return "START AT THE CALLER"
 	return ""
 
 

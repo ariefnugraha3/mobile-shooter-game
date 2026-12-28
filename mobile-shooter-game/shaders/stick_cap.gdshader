@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
 // concave thumbstick cap, the rect is larger than the cap to leave room for its shadow
-uniform float size = 150.0;
+uniform vec2 size = vec2(150.0);
 uniform float radius = 56.0;
 uniform vec3 color : source_color = vec3(0.17, 0.18, 0.2);
 uniform float push : hint_range(0.0, 1.0) = 0.0;
@@ -21,8 +21,13 @@ void fragment() {
 	vec3 cap = color * (mix(dish, rim, lip) + ridges + push * 0.12);
 
 	// gloss on the lip facing the light and on the far wall of the dish
-	float hot = pow(max(facing, 0.0), 5.0) * exp(-pow((t - 0.87) / 0.045, 2.0));
-	float bounce = pow(max(-facing, 0.0), 3.0) * exp(-pow((t - 0.66) / 0.08, 2.0));
+	float f1 = max(facing, 0.0);
+	float f12 = f1 * f1;
+	float eh = (t - 0.87) * (1.0 / 0.045);
+	float hot = (f12 * f12 * f1) * exp(-eh * eh);
+	float f2 = max(-facing, 0.0);
+	float eb = (t - 0.66) * (1.0 / 0.08);
+	float bounce = (f2 * f2 * f2) * exp(-eb * eb);
 	cap += hot * 0.42 + bounce * 0.12;
 
 	float solid = 1.0 - smoothstep(radius - 1.2, radius, r);

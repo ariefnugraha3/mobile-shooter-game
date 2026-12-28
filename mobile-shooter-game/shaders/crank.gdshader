@@ -54,12 +54,18 @@ void fragment() {
 
 	// round knob, hollowed for the thumb
 	vec2 k = p - middle;
-	float t = length(k) / KNOB;
-	float turned = dot(k / max(length(k), 0.001), LIGHT_DIR);
-	vec3 cap = grip * (t < 0.72 ? 0.98 - turned * t * 0.24 : 1.0 + turned * 0.36);
-	cap += pow(max(turned, 0.0), 4.0) * exp(-pow((t - 0.84) / 0.08, 2.0)) * 0.34;
-	cap *= mix(1.0, 0.9, push);
-	paint = mix(paint, cap, 1.0 - smoothstep(KNOB - 0.7, KNOB + 0.7, length(k)));
+	float kl = length(k);
+	if (kl < KNOB + 1.0) {
+		float t = kl * (1.0 / KNOB);
+		float turned = dot(k / max(kl, 0.001), LIGHT_DIR);
+		vec3 cap = grip * (t < 0.72 ? 0.98 - turned * t * 0.24 : 1.0 + turned * 0.36);
+		float f = max(turned, 0.0);
+		float f2 = f * f;
+		float et = (t - 0.84) * (1.0 / 0.08);
+		cap += (f2 * f2) * exp(-et * et) * 0.34;
+		cap *= mix(1.0, 0.9, push);
+		paint = mix(paint, cap, 1.0 - smoothstep(KNOB - 0.7, KNOB + 0.7, kl));
+	}
 
 	float solid = smoothstep(-0.6, 0.6, edge);
 	float shadow = 0.5 * (1.0 - smoothstep(-6.0, 10.0, length(p - vec2(3.0, 7.0)) - radius));

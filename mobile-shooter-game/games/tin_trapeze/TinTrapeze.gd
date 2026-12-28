@@ -51,6 +51,7 @@ var _last_tick := 0
 var _slipped_last := false
 var _origin := 0.0
 var _bot := TrapezeBot.new()
+var _last_cam_size := Vector2.ZERO
 
 @onready var audio: AudioSynth = console.audio
 @onready var pad: TrapezePad = console.pad
@@ -288,6 +289,9 @@ func _on_silent() -> void:
 # from the crowd up to the masts, and never narrower than one flight
 func _place_camera() -> void:
 	var view := _camera.get_viewport().get_visible_rect().size
+	if view == _last_cam_size:
+		return
+	_last_cam_size = view
 	var away := EYE.z - Rigging.PLANE
 	var low := atan((LOW - EYE.y) / away)
 	var high := atan((HIGH - EYE.y) / away)

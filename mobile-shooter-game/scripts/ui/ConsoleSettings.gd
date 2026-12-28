@@ -9,10 +9,10 @@ signal changed
 
 enum Page { NONE, LIST, REMOVE_ADS, PRIVACY, CREDITS }
 
-const HOME_COUNT := 8
-const GAME_COUNT := 9
+const HOME_COUNT := 9
+const GAME_COUNT := 10
 const CREDITS_PAGES := 4
-const CARD_SIZE := Vector2(264, 308)
+const CARD_SIZE := Vector2(264, 316)
 
 var page := Page.NONE
 var selected := 0
@@ -61,11 +61,11 @@ func _init(console: Console) -> void:
 
 	_card = PanelContainer.new()
 	_card.custom_minimum_size = CARD_SIZE
-	_card.add_theme_stylebox_override("panel", UiStyle.padded(UiStyle.block(UiStyle.BODY, UiStyle.AMBER, 2, 2), 9, 8))
+	_card.add_theme_stylebox_override("panel", UiStyle.padded(UiStyle.block(UiStyle.BODY, UiStyle.AMBER, 2, 2), 8, 6))
 	center.add_child(_card)
 
 	var root_col := VBoxContainer.new()
-	root_col.add_theme_constant_override("separation", 4)
+	root_col.add_theme_constant_override("separation", 3)
 	root_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.add_child(root_col)
 
@@ -79,7 +79,7 @@ func _init(console: Console) -> void:
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_col.add_child(rule)
 
-	# page 1: 8 global settings rows + optional 9th row (EJECT GAME) when opened inside a minigame
+	# page 1: 9 global settings rows + optional 10th row (EJECT GAME) when opened inside a minigame
 	_list = VBoxContainer.new()
 	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 2)
@@ -88,7 +88,7 @@ func _init(console: Console) -> void:
 
 	for i in GAME_COUNT:
 		var btn := UiStyle.button("", 2, UiStyle.KNOB, UiStyle.INK)
-		btn.custom_minimum_size = Vector2(240, 22)
+		btn.custom_minimum_size = Vector2(240, 21)
 		btn.touch_margin = 2.0
 		btn.tapped.connect(select_row.bind(i))
 		var row := HBoxContainer.new()
@@ -229,7 +229,7 @@ func move(dir: Vector2i) -> void:
 				_console.audio.play(&"move")
 				refresh()
 				changed.emit()
-			elif dir.x != 0 and selected in [0, 1, 2, 6, 7]:
+			elif dir.x != 0 and selected in [0, 1, 2, 6, 7, 8]:
 				confirm()
 		Page.REMOVE_ADS:
 			var step := dir.y if dir.y != 0 else dir.x
@@ -299,6 +299,11 @@ func confirm() -> void:
 					refresh()
 					changed.emit()
 				8:
+					_console.toggle_music()
+					_console.audio.play(&"move")
+					refresh()
+					changed.emit()
+				9:
 					if in_game:
 						_console.eject_from_settings()
 		Page.REMOVE_ADS:
@@ -376,6 +381,7 @@ func refresh() -> void:
 				[Loc.t(&"setting_credits"), ">"],
 				[Loc.t(&"setting_quality"), Loc.t(GraphicsQuality.label_key(_console.save.quality))],
 				[Loc.t(&"setting_reminder"), Loc.t(&"on") if _console.save.notifications_enabled else Loc.t(&"off")],
+				[Loc.t(&"setting_music"), Loc.t(&"off") if _console.save.music_muted else Loc.t(&"on")],
 				[Loc.t(&"setting_eject"), ">"],
 			]
 			var count := row_count()
@@ -385,7 +391,7 @@ func refresh() -> void:
 				btn.visible = i < count
 				if not btn.visible:
 					continue
-				var is_eject := i == 8
+				var is_eject := i == 9
 				var chosen := i == selected
 				var face := (UiStyle.RED if is_eject else UiStyle.AMBER) if chosen else (UiStyle.RED.darkened(0.45) if is_eject else UiStyle.KNOB)
 				var edge := (UiStyle.INK if chosen else UiStyle.RED.darkened(0.6)) if is_eject else (UiStyle.AMBER.darkened(0.45) if chosen else UiStyle.EDGE)

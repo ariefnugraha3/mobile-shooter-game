@@ -57,16 +57,26 @@ vec4 lever(vec2 p) {
 	// standing up it comes closer to the eye
 	p /= 1.0 + 0.14 * cos(angle * 1.6);
 	vec2 b = bat(p, tip);
-	vec2 slope = vec2(bat(p + vec2(1.0, 0.0), tip).x - b.x, bat(p + vec2(0.0, 1.0), tip).x - b.x);
-	float rim = smoothstep(-22.0, 0.0, b.x);
-	float facing = dot(slope, LIGHT_DIR);
-	vec3 chrome = vec3(0.66, 0.68, 0.71) * (0.95 + facing * 0.55 * rim);
-	vec3 cap = color * (1.0 + facing * 0.46 * rim + push * 0.14);
-	cap += pow(max(facing, 0.0), 4.0) * exp(-pow((b.x + 8.0) / 4.0, 2.0)) * 0.42;
-	float on_cap = smoothstep(0.42, 0.45, b.y + (1.0 - min(length(tip) / 24.0, 1.0)));
-	vec3 paint = mix(chrome, cap, on_cap);
-	paint *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.05, abs(b.y - 0.44))) * min(length(tip) / 24.0, 1.0);
+	if (b.x > 16.0) {
+		return vec4(0.0);
+	}
 	float solid = 1.0 - smoothstep(-1.2, 0.0, b.x);
+	vec3 paint = vec3(0.0);
+	if (solid > 0.001) {
+		vec2 slope = vec2(bat(p + vec2(1.0, 0.0), tip).x - b.x, bat(p + vec2(0.0, 1.0), tip).x - b.x);
+		float rim = smoothstep(-22.0, 0.0, b.x);
+		float facing = dot(slope, LIGHT_DIR);
+		vec3 chrome = vec3(0.66, 0.68, 0.71) * (0.95 + facing * 0.55 * rim);
+		vec3 cap = color * (1.0 + facing * 0.46 * rim + push * 0.14);
+		float f = max(facing, 0.0);
+		float f2 = f * f;
+		float eb = (b.x + 8.0) * 0.25;
+		cap += (f2 * f2) * exp(-eb * eb) * 0.42;
+		float tip_ratio = min(length(tip) * (1.0 / 24.0), 1.0);
+		float on_cap = smoothstep(0.42, 0.45, b.y + (1.0 - tip_ratio));
+		paint = mix(chrome, cap, on_cap);
+		paint *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.05, abs(b.y - 0.44))) * tip_ratio;
+	}
 	float shadow = 0.6 * (1.0 - smoothstep(-10.0, 10.0, bat(p - vec2(5.0, 10.0), tip).x));
 	return vec4(paint * solid, max(solid, shadow));
 }

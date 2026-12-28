@@ -148,7 +148,10 @@ func times() -> int:
 
 
 func is_silent() -> bool:
-	return houses.all(func(one: House) -> bool: return one.state == State.IDLE)
+	for one in houses:
+		if one.state != State.IDLE:
+			return false
+	return true
 
 
 # a cord from one jack to another, the direction does not matter. false if it does not hold
@@ -205,7 +208,12 @@ func pull(house: int) -> bool:
 
 func free_cord() -> int:
 	for cord in CORDS:
-		if not houses.any(func(one: House) -> bool: return one.cord == cord):
+		var used := false
+		for one in houses:
+			if one.cord == cord:
+				used = true
+				break
+		if not used:
 			return cord
 	return -1
 
@@ -257,4 +265,8 @@ func _storm(house: int) -> void:
 
 
 func _count(state: State) -> int:
-	return houses.filter(func(one: House) -> bool: return one.state == state).size()
+	var n := 0
+	for one in houses:
+		if one.state == state:
+			n += 1
+	return n

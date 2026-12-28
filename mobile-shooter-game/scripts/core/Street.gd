@@ -40,6 +40,8 @@ var _noise := FastNoiseLite.new()
 var _ridge := MeshInstance3D.new()
 var _ridge_paint := StandardMaterial3D.new()
 var _air := CPUParticles3D.new()
+var _last_step_dist := NAN
+var _last_mood_settled := false
 
 @onready var _sun: DirectionalLight3D = %Sun
 @onready var _environment: Environment = (%WorldEnvironment as WorldEnvironment).environment
@@ -85,6 +87,9 @@ func step(delta: float) -> void:
 	distance += speed * delta
 	if _front < distance + REACH - CHUNK_WIDTH:
 		_lay()
+	if distance == _last_step_dist and _last_mood_settled:
+		return
+	_last_step_dist = distance
 	for chunk in _chunks:
 		chunk.position.x = chunk.from - distance
 	var mix := mix_at(distance)
@@ -92,6 +97,7 @@ func step(delta: float) -> void:
 		_here = mix[1]
 		arrived.emit()
 	_set_mood(mix)
+	_last_mood_settled = mix[2] >= 1.0 and speed == 0.0
 
 
 # rolls out so that it stands still where the change is over
@@ -153,6 +159,7 @@ func _mesh(kind: int) -> ArrayMesh:
 
 
 func _add_leg(to: int, from: float) -> void:
+	_last_mood_settled = false
 	_legs.append({"place": to, "start": from})
 	if _legs.size() > 4:
 		_legs.pop_front()
@@ -170,7 +177,9 @@ func _set_mood(mix: Array) -> void:
 	_sun.light_color = _mood(mix, "sun")
 	_ridge_paint.albedo_color = _mood(mix, "ridge")
 	var here: Dictionary = places[mix[1] if mix[2] > 0.5 else mix[0]]
-	_air.emitting = here.has("air") and absf(mix[2] - 0.5) > 0.3
+	var air_on: bool = here.has("air") and absf(mix[2] - 0.5) > 0.3
+	_air.emitting = air_on
+	_air.visible = air_on
 
 
 func _lay() -> void:
@@ -188,20 +197,23 @@ func _lay() -> void:
 func _shape(from: float) -> ArrayMesh:
 	var st := MeshFactory.begin()
 	var width := CHUNK_WIDTH / COLUMNS
+	var rcount := rows_z.size() - 1
 	for i in COLUMNS:
-		var s := from + i * width
-		for r in rows_z.size() - 1:
-			var points: Array[Vector3] = []
-			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				var z: float = rows_z[r + corner.y]
-				points.append(Vector3((i + corner.x) * width, _lift(s + corner.x * width, z), z))
-			var inside := (points[0] + points[2]) * 0.5 + Vector3.DOWN * 4.0
-			for half in 2:
-				var color := _paint(s + half * width * 0.5, (rows_z[r] + rows_z[r + 1]) * 0.5 + half)
-				if half == 0:
-					MeshFactory.tri(st, points[0], points[1], points[2], color, inside)
-				else:
-					MeshFactory.tri(st, points[0], points[2], points[3], color, inside)
+		var x0 := i * width
+		var x1 := (i + 1) * width
+		var s := from + x0
+		var s1 := from + x1
+		for r in rcount:
+			var z0: float = rows_z[r]
+			var z1: float = rows_z[r + 1]
+			var p0 := Vector3(x0, _lift(s, z0), z0)
+			var p1 := Vector3(x1, _lift(s1, z0), z0)
+			var p2 := Vector3(x1, _lift(s1, z1), z1)
+			var p3 := Vector3(x0, _lift(s, z1), z1)
+			var inside := (p0 + p2) * 0.5 + Vector3.DOWN * 4.0
+			var zm := (z0 + z1) * 0.5
+			MeshFactory.tri(st, p0, p1, p2, _paint(s, zm), inside)
+			MeshFactory.tri(st, p0, p2, p3, _paint(s + width * 0.5, zm + 1.0), inside)
 	return st.commit()
 
 
@@ -283,9 +295,10 @@ func _build_ridge() -> void:
 # stays outside, behind the guests
 func _build_air() -> void:
 	_air.emitting = false
+	_air.visible = false
 	_air.amount = maxi(8, roundi(50 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 4.0
-	_air.preprocess = 3.0
+	_air.preprocess = 0.0 if GraphicsQuality.active_particle_scale() <= 0.6 else 3.0
 	_air.mesh = MeshFactory.cube(0.1)
 	_air.material_override = MaterialFactory.unshaded_vertex()
 	_air.color = Color("dfe6ee")

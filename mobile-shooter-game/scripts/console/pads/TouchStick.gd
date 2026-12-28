@@ -20,7 +20,7 @@ var value := Vector2.ZERO
 var _center := Vector2.ZERO
 
 var _socket := BakedRect.new()
-var _cap := ColorRect.new()
+var _cap := BakedRect.new()
 var _caption: Label
 
 
@@ -28,8 +28,9 @@ func _init(caption := "") -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_socket.shader = SocketShader
 	_socket.size = Vector2.ONE * RADIUS * 2.0
+	_cap.shader = CapShader
 	_cap.size = Vector2.ONE * (CAP_RADIUS + CAP_SHADOW) * 2.0
-	_cap.material = MaterialFactory.shader(CapShader, {&"size": _cap.size.x, &"radius": CAP_RADIUS})
+	_cap.set_uniforms({&"radius": CAP_RADIUS, &"push": 0.0})
 	_caption = ControlPad.print_label(caption)
 	for part: Control in [_socket, _cap, _caption]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,7 +40,7 @@ func _init(caption := "") -> void:
 
 func paint(shell: Color, cap: Color, ink: Color) -> void:
 	_socket.set_uniforms({&"shell": shell, &"arrows": has_arrows})
-	(_cap.material as ShaderMaterial).set_shader_parameter(&"color", cap)
+	_cap.set_uniforms({&"color": cap})
 	_caption.add_theme_color_override("font_color", ink)
 
 
@@ -84,6 +85,7 @@ func _layout() -> void:
 	var home := _home()
 	_socket.position = home - _socket.size * 0.5
 	_cap.position = home + value * CAP_TRAVEL - _cap.size * 0.5
-	(_cap.material as ShaderMaterial).set_shader_parameter(&"push", value.length())
+	var lift := 1.0 + value.length() * 0.10
+	_cap.self_modulate = Color(lift, lift, lift, 1.0)
 	_caption.size.x = minf(size.x, ControlPad.PHONE_WIDTH * 0.5)
 	_caption.position = Vector2(home.x - _caption.size.x * 0.5, home.y + RADIUS + 2.0)

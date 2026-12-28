@@ -35,6 +35,8 @@ var _simon_colors := false
 var _wrong_col := -1
 var _wrong_left := 0.0
 var _pulse := 0.0
+var _redraw_acc := 0.0
+var _skin: Dictionary = {}
 
 
 # simple stamped tool symbols: 0 = cross wrench, 1 = rubber patch press, 2 = T-handle air pump
@@ -80,9 +82,10 @@ class ToolMark extends Control:
 				draw_rect(Rect2(m + Vector2(-24, 22), Vector2(48, 9)), color)
 
 
-# glowing ring backlight rendered directly behind the physical buttons
+# glowing ring backlight rendered directly behind the physical buttons (zero per-frame allocs)
 class HaloLayer extends Control:
 	var owner_pad: TirePad
+	var _box := StyleBoxFlat.new()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -102,30 +105,32 @@ class HaloLayer extends Control:
 			var strength := (owner_pad._wrong_left / WRONG_FLASH_TIME) if is_wrong else (0.72 + 0.28 * pulse)
 			var btn := btns[i]
 			if i == 1:
-				# glowing rounded rectangle around the middle patch pedal
 				var rect := btn.get_rect()
-				for step in [[12.0, 0.20], [7.0, 0.44], [3.5, 0.92]]:
-					var box := StyleBoxFlat.new()
-					box.bg_color = Color(col, float(step[1]) * strength)
-					var cr := int(22.0 + float(step[0]))
-					box.set_corner_radius_all(cr)
-					draw_style_box(box, rect.grow(float(step[0])))
+				for k in 3:
+					var pad_px := 12.0 if k == 0 else (7.0 if k == 1 else 3.5)
+					var alpha := 0.20 if k == 0 else (0.44 if k == 1 else 0.92)
+					_box.bg_color = Color(col, alpha * strength)
+					_box.set_corner_radius_all(int(22.0 + pad_px))
+					draw_style_box(_box, rect.grow(pad_px))
 			else:
-				# concentric backlit halo around the circular button well (well radius = 69)
 				var c := btn.get_rect().get_center()
 				var well_r := ROUND_RADIUS + 7.0
-				draw_circle(c, well_r + 12.0 + pulse * 3.0, Color(col, 0.22 * strength), true, -1.0, true)
-				draw_circle(c, well_r + 7.0 + pulse * 1.5, Color(col, 0.48 * strength), true, -1.0, true)
-				draw_arc(c, well_r + 3.0, 0.0, TAU, 48, Color(col, 0.95 * strength), 5.0, true)
+				draw_circle(c, well_r + 12.0 + pulse * 3.0, Color(col, 0.22 * strength), true, -1.0, false)
+				draw_circle(c, well_r + 7.0 + pulse * 1.5, Color(col, 0.48 * strength), true, -1.0, false)
+				draw_arc(c, well_r + 3.0, 0.0, TAU, 24, Color(col, 0.95 * strength), 5.0, true)
 
 
 # foreground LED strip, action pill backing, and bouncing pointer chevron above each button
 class Lamps extends Control:
 	var owner_pad: TirePad
+	var _pill_bg := StyleBoxFlat.new()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_pill_bg.bg_color = Color(0.08, 0.09, 0.12, 0.94)
+		_pill_bg.set_border_width_all(2)
+		_pill_bg.set_corner_radius_all(7)
 
 	func _draw() -> void:
 		if owner_pad == null:
@@ -142,16 +147,11 @@ class Lamps extends Control:
 			if show_pill:
 				var col := owner_pad._cue_color(i, pulse)
 				var is_release := owner_pad._cue == Cue.RELEASE
-				# crisp dark pill backing centered on lamp_at(i) (stays cleanly below StartPill)
 				var pill_w := clampf(float(owner_pad._guide_tag.length()) * 11.5 + 22.0, 68.0, 128.0)
 				var pill_h := 22.0
 				var pill_rect := Rect2(center.x - pill_w * 0.5, center.y - pill_h * 0.5, pill_w, pill_h)
-				var bg := StyleBoxFlat.new()
-				bg.bg_color = Color(0.08, 0.09, 0.12, 0.94)
-				bg.border_color = col
-				bg.set_border_width_all(2)
-				bg.set_corner_radius_all(7)
-				draw_style_box(bg, pill_rect)
+				_pill_bg.border_color = col
+				draw_style_box(_pill_bg, pill_rect)
 
 				# bouncing directional pointer chevron between the pill and the button rim
 				var tip_y := pill_rect.end.y + 11.0 + (-absf(bounce) if is_release else absf(bounce))
@@ -226,7 +226,10 @@ func _process(delta: float) -> void:
 		dirty = true
 	if Light.ACTIVE in _lights or not _guide_cols.is_empty():
 		_pulse += delta
-		dirty = true
+		_redraw_acc += delta
+		if _redraw_acc >= 0.05:
+			_redraw_acc = 0.0
+			dirty = true
 	if dirty:
 		_halo.queue_redraw()
 		_lamps.queue_redraw()
@@ -295,8 +298,10 @@ func lamp_at(column: int) -> Vector2:
 
 
 func paint(skin: Dictionary) -> void:
+	_skin = skin
 	wrench.paint(skin.move, skin.print_side)
-	patch.paint(skin.fire, skin.print_mid if skin.grip < 0.5 else skin.print_side)
+	var mid_ink: Color = skin.print_mid if (skin.grip < 0.5 and size.x <= PHONE_WIDTH) else skin.print_side
+	patch.paint(skin.fire, mid_ink)
 	pump.paint(skin.fire, skin.print_side)
 	_marks[0].color = PadButton.ink_on(skin.move)
 	_marks[1].color = PadButton.ink_on(skin.fire)
@@ -374,9 +379,17 @@ func _nearest_button(at: Vector2) -> PadButton:
 
 func _arrange() -> void:
 	var mid_y := size.y * 0.5 + 18.0
+	var patch_x := size.x * 0.5
+	if size.x > PHONE_WIDTH:
+		# on wide tablets, group PATCH neatly beside PUMP in the right-hand thumb cluster
+		var wide_t := clampf((size.x - PHONE_WIDTH) / 140.0, 0.0, 1.0)
+		patch_x = lerpf(size.x * 0.5, right_x(0.54), wide_t)
 	wrench.position = Vector2(left_x(0.18), mid_y) - wrench.size * 0.5
-	patch.position = Vector2(size.x * 0.5, mid_y) - patch.size * 0.5
+	patch.position = Vector2(patch_x, mid_y) - patch.size * 0.5
 	pump.position = Vector2(right_x(0.82), mid_y) - pump.size * 0.5
+	if not _skin.is_empty():
+		var mid_ink: Color = _skin.print_mid if (_skin.grip < 0.5 and size.x <= PHONE_WIDTH) else _skin.print_side
+		patch.paint(_skin.fire, mid_ink)
 	_sync_badges()
 	_halo.queue_redraw()
 	_lamps.queue_redraw()

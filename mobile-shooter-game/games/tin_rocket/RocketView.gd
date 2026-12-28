@@ -25,6 +25,7 @@ var _debris: Array[MeshInstance3D] = []
 var _debris_speed: Array[Vector3] = []
 var _smoke := MultiMeshInstance3D.new()
 var _puffs: Array[Puff] = []
+var _puff_count := PUFFS
 var _next := 0
 var _time := 0.0
 var _burn := 0.0
@@ -41,6 +42,7 @@ class Puff:
 	var life := 1.0
 	var size := 0.2
 	var color := Color.WHITE
+	var hidden := false
 
 
 func build() -> void:
@@ -71,14 +73,15 @@ func build() -> void:
 	for air in RocketFactory.PANES.size():
 		RocketFactory.pane(air)
 	RocketFactory.pilot(true)
+	_puff_count = maxi(24, roundi(PUFFS * GraphicsQuality.active_particle_scale()))
 	_smoke.multimesh = MultiMesh.new()
 	_smoke.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_smoke.multimesh.use_colors = true
 	_smoke.multimesh.mesh = MeshFactory.cube(1.0)
-	_smoke.multimesh.instance_count = PUFFS
+	_smoke.multimesh.instance_count = _puff_count
 	_smoke.material_override = MaterialFactory.unshaded_vertex()
 	add_child(_smoke)
-	for i in PUFFS:
+	for i in _puff_count:
 		_puffs.append(Puff.new())
 	reset()
 
@@ -94,8 +97,12 @@ func reset() -> void:
 	_stone.visible = false
 	for piece in _debris:
 		piece.visible = false
-	for puff in _puffs:
+	var zero_xform := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO)
+	for i in _puff_count:
+		var puff := _puffs[i]
 		puff.age = puff.life
+		puff.hidden = true
+		_smoke.multimesh.set_instance_transform(i, zero_xform)
 
 
 # fall is how fast the air goes by, is_lit whether the engine runs
@@ -139,13 +146,14 @@ func crash() -> void:
 
 func puff_at(at: Vector3, speed: Vector3, color: Color, size: float, life: float) -> void:
 	var puff := _puffs[_next]
-	_next = (_next + 1) % PUFFS
+	_next = (_next + 1) % _puff_count
 	puff.at = _body.transform * at
 	puff.speed = speed
 	puff.age = 0.0
 	puff.life = life
 	puff.size = size
 	puff.color = color
+	puff.hidden = false
 
 
 func _fly(cockpit: Cockpit, delta: float, is_lit: bool) -> void:
@@ -214,14 +222,20 @@ func _come_down(delta: float) -> void:
 
 
 func _blow(delta: float, fall: float) -> void:
-	for i in PUFFS:
+	var drag := 1.0 - minf(delta * 1.4, 1.0)
+	var fall_dy := -fall * 0.4 * delta
+	for i in _puff_count:
 		var puff := _puffs[i]
+		if puff.hidden:
+			continue
 		puff.age += delta
 		if puff.age >= puff.life:
+			puff.hidden = true
 			_smoke.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
 			continue
-		puff.at += (puff.speed + Vector3.DOWN * fall * 0.4) * delta
-		puff.speed *= 1.0 - minf(delta * 1.4, 1.0)
+		puff.at += puff.speed * delta
+		puff.at.y += fall_dy
+		puff.speed *= drag
 		var share := puff.age / puff.life
 		var size := puff.size * (0.6 + share * 1.4) * (1.0 - share * share)
 		_smoke.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.BACK, puff.age * 2.0 + i).scaled(Vector3.ONE * maxf(size, 0.001)), puff.at))

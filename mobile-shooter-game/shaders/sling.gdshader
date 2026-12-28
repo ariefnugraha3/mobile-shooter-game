@@ -61,12 +61,15 @@ void fragment() {
 	// pouch with the ball in it
 	vec2 q = p - pouch;
 	float r = length(q);
-	vec2 out_dir = q / max(r, 0.001);
-	vec3 leather = color * (0.95 + dot(out_dir, LIGHT_DIR) * 0.38 * smoothstep(POUCH - 12.0, POUCH, r) + held * 0.1);
-	vec3 ball = color * 1.25 * (0.92 + dot(q / POUCH, LIGHT_DIR) * 0.55);
-	ball += pow(max(1.0 - length(q - vec2(-6.0, -7.0)) / 9.0, 0.0), 2.0) * 0.5;
-	leather = mix(ball, leather, smoothstep(17.0, 18.5, r));
-	leather *= 1.0 - 0.35 * (1.0 - smoothstep(0.6, 2.0, abs(r - 18.0)));
-	paint = mix(paint, leather, 1.0 - smoothstep(POUCH - 1.0, POUCH, r));
+	if (r < POUCH + 0.5) {
+		vec2 out_dir = q / max(r, 0.001);
+		vec3 leather = color * (0.95 + dot(out_dir, LIGHT_DIR) * 0.38 * smoothstep(POUCH - 12.0, POUCH, r) + held * 0.1);
+		vec3 ball = color * 1.25 * (0.92 + dot(q * (1.0 / POUCH), LIGHT_DIR) * 0.55);
+		float sp = max(1.0 - length(q - vec2(-6.0, -7.0)) * (1.0 / 9.0), 0.0);
+		ball += sp * sp * 0.5;
+		leather = mix(ball, leather, smoothstep(17.0, 18.5, r));
+		leather *= 1.0 - 0.35 * (1.0 - smoothstep(0.6, 2.0, abs(r - 18.0)));
+		paint = mix(paint, leather, 1.0 - smoothstep(POUCH - 1.0, POUCH, r));
+	}
 	COLOR = vec4(paint, solid);
 }

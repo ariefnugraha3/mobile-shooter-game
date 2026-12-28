@@ -17,10 +17,10 @@ void vertex() {
 	}
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec2 grid = VIEWPORT_SIZE * 0.5;
-	clip.xy = round(clip.xy / clip.w * grid) / grid * clip.w;
+	clip.xy = round(clip.xy * (grid / clip.w)) * (clip.w / grid);
 	POSITION = clip;
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb * texture(grain, UV).r * 1.5;
+	ALBEDO = COLOR.rgb * (texture(grain, UV).r * 1.5);
 }

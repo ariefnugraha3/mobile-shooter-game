@@ -35,6 +35,7 @@ const STRINGS := {
 	&"setting_credits": {&"en": "CREDITS", &"id": "KREDIT"},
 	&"setting_quality": {&"en": "QUALITY", &"id": "GRAFIS"},
 	&"setting_reminder": {&"en": "REMINDER", &"id": "NOTIFIKASI"},
+	&"setting_music": {&"en": "MUSIC", &"id": "MUSIK"},
 	&"setting_eject": {&"en": "EJECT GAME", &"id": "KELUAR GAME"},
 	&"quality_auto": {&"en": "AUTO", &"id": "OTOMATIS"},
 	&"quality_low": {&"en": "LOW", &"id": "RENDAH"},

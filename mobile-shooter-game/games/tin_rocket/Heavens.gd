@@ -31,6 +31,9 @@ var _sides: Array[float] = []
 var _puffs: MultiMeshInstance3D
 var _stars: MultiMeshInstance3D
 var _streaks: MultiMeshInstance3D
+var _star_count := STARS
+var _puff_count := PUFFS
+var _streak_count := STREAKS
 var _streak_paint := StandardMaterial3D.new()
 var _spots: Array[Vector4] = []
 var _time := 0.0
@@ -49,12 +52,16 @@ class Thing extends MeshInstance3D:
 func build(place: int) -> void:
 	for kind: RocketFactory.Scene in RocketFactory.Scene.values():
 		RocketFactory.scene(kind)
-	for i in maxi(STARS, PUFFS):
+	var pscale := GraphicsQuality.active_particle_scale()
+	_star_count = maxi(24, roundi(STARS * pscale))
+	_puff_count = maxi(12, roundi(PUFFS * pscale))
+	_streak_count = maxi(6, roundi(STREAKS * pscale))
+	for i in maxi(_star_count, _puff_count):
 		_spots.append(Vector4(randf(), randf(), randf(), randf()))
-	_stars = _make_many(STARS, MeshFactory.cube(1.0), MaterialFactory.unshaded(Color("e0dcc8")))
-	_puffs = _make_many(PUFFS, MarbleFactory.cloud(), MaterialFactory.unshaded_vertex(), true)
+	_stars = _make_many(_star_count, MeshFactory.cube(1.0), MaterialFactory.unshaded(Color("e0dcc8")))
+	_puffs = _make_many(_puff_count, MarbleFactory.cloud(), MaterialFactory.unshaded_vertex(), true)
 	_streak_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_streaks = _make_many(STREAKS, MeshFactory.cube(1.0), _streak_paint)
+	_streaks = _make_many(_streak_count, MeshFactory.cube(1.0), _streak_paint)
 	for lane in LANES.size():
 		_fronts.append(0.0)
 		_sides.append(1.0)
@@ -201,7 +208,7 @@ func _show(_delta: float, speed: float) -> void:
 	if _stars.visible:
 		var half := _reach(STARS_AT) * 1.05
 		var wide := view.x * (eye.z - STARS_AT) / eye.z * 1.05
-		for i in STARS:
+		for i in _star_count:
 			var spot := _spots[i]
 			var y := eye.y + half - fposmod(spot.y * half * 2.0 + climbed * 0.35, half * 2.0)
 			var size := (0.16 + spot.z * 0.26) * clampf(lit * 1.6 - spot.w * 0.6, 0.0, 1.0) * (1.0 + 0.3 * sin(_time * 3.0 + spot.w * 40.0))
@@ -209,24 +216,27 @@ func _show(_delta: float, speed: float) -> void:
 
 	var thick := lerpf(first.puffs, second.puffs, mix[2])
 	var puff := _mood(mix, "puff")
-	for i in PUFFS:
-		var spot := _spots[i]
-		var z := lerpf(-34.0, -9.0, spot.z)
-		var size := clampf(thick * 1.7 - spot.w * 1.4, 0.0, 1.0) * lerpf(1.1, 2.1, spot.x)
-		var half := _reach(z) + 3.0
-		var y := eye.y + half - fposmod(spot.y * half * 2.0 + climbed, half * 2.0)
-		var x := (spot.x * 2.0 - 1.0) * view.x * (eye.z - z) / eye.z * 1.1 + sin(_time * 0.12 + spot.w * TAU)
-		_puffs.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(size * 1.4, size, size)), Vector3(x, y, z)))
-		_puffs.multimesh.set_instance_color(i, puff.darkened(spot.w * 0.1))
+	_puffs.visible = thick > 0.01
+	if _puffs.visible:
+		for i in _puff_count:
+			var spot := _spots[i]
+			var z := lerpf(-34.0, -9.0, spot.z)
+			var size := clampf(thick * 1.7 - spot.w * 1.4, 0.0, 1.0) * lerpf(1.1, 2.1, spot.x)
+			var half := _reach(z) + 3.0
+			var y := eye.y + half - fposmod(spot.y * half * 2.0 + climbed, half * 2.0)
+			var x := (spot.x * 2.0 - 1.0) * view.x * (eye.z - z) / eye.z * 1.1 + sin(_time * 0.12 + spot.w * TAU)
+			_puffs.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(size * 1.4, size, size)), Vector3(x, y, z)))
+			_puffs.multimesh.set_instance_color(i, puff.darkened(spot.w * 0.1))
 
 	# lines in the air show how fast it goes
 	var rush := clampf((speed - 2.0) / 8.0, 0.0, 1.0)
 	_streaks.visible = rush > 0.02
 	if _streaks.visible:
 		_streak_paint.albedo_color = puff.lightened(0.2)
-		for i in STREAKS:
+		var sbasis := Basis.from_scale(Vector3(0.03, 0.4 + rush * 1.3, 0.03))
+		for i in _streak_count:
 			var spot := _spots[i]
 			var half := view.y + 2.0
 			var y := eye.y + half - fposmod(spot.y * half * 2.0 + climbed * (2.2 + spot.w), half * 2.0)
 			var x := (1.6 + spot.x * (view.x - 1.4)) * (1.0 if i % 2 else -1.0)
-			_streaks.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(0.03, 0.4 + rush * 1.3, 0.03)), Vector3(x, y, -1.0 - spot.z * 2.0)))
+			_streaks.multimesh.set_instance_transform(i, Transform3D(sbasis, Vector3(x, y, -1.0 - spot.z * 2.0)))

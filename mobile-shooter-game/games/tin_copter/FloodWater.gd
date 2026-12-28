@@ -33,14 +33,17 @@ var _legs: Array[Dictionary] = []
 var _here := 0
 var _noise := FastNoiseLite.new()
 var _roofs: Dictionary = {}
+var _roof_seen: Dictionary = {}
 var _spare: Array[MeshInstance3D] = []
 # where walls and water meet
 var _foam: MultiMeshInstance3D
 var _foam_paint := StandardMaterial3D.new()
 var _streaks: MultiMeshInstance3D
+var _streak_count := STREAKS
 var _streak_paint := MaterialFactory.unshaded(Color("a9bcc0"))
 var _spots: Array[Vector3] = []
 var _rain: MultiMeshInstance3D
+var _drop_count := DROPS
 var _wet := 0.0
 var _time := 0.0
 var _blown := 0.0
@@ -78,11 +81,14 @@ func build(place: int) -> void:
 			chunk.props.append(prop)
 		add_child(chunk)
 		_chunks.append(chunk)
-	_streaks = _make_lines(STREAKS, _streak_paint)
-	_rain = _make_lines(DROPS, MaterialFactory.unshaded(Color("9fb4bd")))
+	var pscale := GraphicsQuality.active_particle_scale()
+	_streak_count = maxi(8, roundi(STREAKS * pscale))
+	_drop_count = maxi(14, roundi(DROPS * pscale))
+	_streaks = _make_lines(_streak_count, _streak_paint)
+	_rain = _make_lines(_drop_count, MaterialFactory.unshaded(Color("9fb4bd")))
 	_foam_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_foam = _make_lines(FOAM, _foam_paint)
-	for i in maxi(STREAKS, DROPS):
+	for i in maxi(_streak_count, _drop_count):
 		_spots.append(Vector3(randf(), randf(), randf()))
 	_here = place
 	restart(0.0)
@@ -146,18 +152,24 @@ func mix_at(s: float) -> Array:
 
 
 func show_town(town: RoofTown) -> void:
-	for block: RoofTown.Block in _roofs.keys():
-		if block not in town.blocks:
-			var old: MeshInstance3D = _roofs[block]
-			old.visible = false
-			_spare.append(old)
-			_roofs.erase(block)
+	_roof_seen.clear()
 	for block in town.blocks:
+		_roof_seen[block] = true
 		var roof: MeshInstance3D = _roofs.get(block)
 		if roof == null:
 			roof = _put_up(block)
 		var bob := sin(_time * 1.1 + block.s) * 0.05 if block.size == RoofTown.Size.BARGE else 0.0
 		roof.position = Vector3(block.x, block.top + bob, distance - block.s)
+	if _roofs.size() > _roof_seen.size():
+		var remove_list: Array = []
+		for block: RoofTown.Block in _roofs:
+			if not _roof_seen.has(block):
+				remove_list.append(block)
+		for block: RoofTown.Block in remove_list:
+			var old: MeshInstance3D = _roofs[block]
+			old.visible = false
+			_spare.append(old)
+			_roofs.erase(block)
 	var count := mini(town.blocks.size(), FOAM)
 	_foam.multimesh.visible_instance_count = count
 	for i in count:
@@ -231,9 +243,19 @@ func _shape(from: float) -> ArrayMesh:
 
 
 func _row(s: float, from: float) -> Array[Vector3]:
+	var count := ACROSS.size()
 	var points: Array[Vector3] = []
-	for x: float in ACROSS:
-		points.append(Vector3(x, _height(x, s), from - s))
+	points.resize(count)
+	var mix := mix_at(s)
+	var rise := lerpf(CopterPlaces.ALL[mix[0]].rise, CopterPlaces.ALL[mix[1]].rise, smoothstep(0.0, 1.0, mix[2]))
+	var z := from - s
+	for idx in count:
+		var x: float = ACROSS[idx]
+		var y := 0.0
+		if absf(x) > LAST_WET:
+			var bump := _noise.get_noise_2d(x * 1.7, s * 1.3) * 0.7 + 0.75
+			y = 0.7 + rise * bump * inverse_lerp(LAST_WET, 46.0, absf(x))
+		points[idx] = Vector3(x, y, z)
 	return points
 
 
@@ -297,17 +319,19 @@ func _blow(delta: float, camera_x: float, wind: float) -> void:
 	_blown += wind * delta * 3.2
 	_streaks.visible = absf(wind) > 0.15
 	if _streaks.visible:
-		for i in STREAKS:
+		var sx := 0.35 + absf(wind) * 0.35
+		var sbasis := Basis.from_scale(Vector3(sx, 0.035, 0.035))
+		for i in _streak_count:
 			var spot := _spots[i]
 			var at := Vector3(camera_x + fposmod(spot.x * 18.0 + _blown * (0.8 + spot.y * 0.5), 18.0) - 9.0, 0.6 + spot.y * 6.0, -14.0 + spot.z * 18.0)
-			_streaks.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(0.35 + absf(wind) * 0.35, 0.035, 0.035)), at))
+			_streaks.multimesh.set_instance_transform(i, Transform3D(sbasis, at))
 	_rain.visible = _wet > 0.05
 	if _rain.visible:
-		var slant := Basis(Vector3.BACK, wind * 0.09)
-		_rain.multimesh.visible_instance_count = roundi(DROPS * _wet)
-		for i in _rain.multimesh.visible_instance_count:
+		var rbasis := Basis(Vector3.BACK, wind * 0.09) * Basis.from_scale(Vector3(0.025, 0.55, 0.025))
+		var vis := roundi(_drop_count * _wet)
+		_rain.multimesh.visible_instance_count = vis
+		for i in vis:
 			var spot := _spots[i]
 			var fall := fposmod(spot.y + _time * (1.5 + spot.x * 0.4), 1.0)
-			var at := Vector3(camera_x + spot.x * 16.0 - 8.0, 9.0 - fall * 9.0, -12.0 + spot.z * 16.0)
-			at.x += wind * 0.09 * fall * 9.0
-			_rain.multimesh.set_instance_transform(i, Transform3D(slant * Basis.from_scale(Vector3(0.025, 0.55, 0.025)), at))
+			var at := Vector3(camera_x + spot.x * 16.0 - 8.0 + wind * 0.09 * fall * 9.0, 9.0 - fall * 9.0, -12.0 + spot.z * 16.0)
+			_rain.multimesh.set_instance_transform(i, Transform3D(rbasis, at))

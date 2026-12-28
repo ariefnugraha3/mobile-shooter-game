@@ -410,7 +410,9 @@ func _move_world(delta: float) -> void:
 	var mix := ground.mix_at(z)
 	var place: Dictionary = YardPlaces.ALL[mix[1] if mix[2] > 0.5 else mix[0]]
 	_air.position = Vector3(0, 8.0, z)
-	_air.emitting = place.has("air") and absf(mix[2] - 0.5) > 0.3
+	var air_on: bool = place.has("air") and absf(mix[2] - 0.5) > 0.3
+	_air.emitting = air_on
+	_air.visible = air_on
 	_hurt = maxf(_hurt - delta * 2.4, 0.0)
 	console.set_hurt(_hurt if state == State.PLAYING else 0.0)
 
@@ -488,7 +490,8 @@ func _set_run_in() -> void:
 
 func _build_air() -> void:
 	_air.emitting = false
-	_air.amount = 60
+	_air.visible = false
+	_air.amount = maxi(8, roundi(60 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 2.6
 	_air.mesh = MeshFactory.cube(0.12)
 	_air.material_override = MaterialFactory.unshaded_vertex()

@@ -34,6 +34,9 @@ var _last_score := -1
 var _last_film := -1
 var _last_streak := -1
 var _last_times := -1
+var _last_wish := -1
+var _last_wish_act := -1
+var _card_tick := 0
 
 @onready var _game: TinSafari = owner
 
@@ -121,12 +124,23 @@ func _process(delta: float) -> void:
 	# nothing is drawn for a card nobody sees, except at first: its light needs shaders of its own
 	if _warm > 0:
 		_warm -= 1
-	var next_mode := SubViewport.UPDATE_ALWAYS if _card.is_visible_in_tree() or _warm > 0 else SubViewport.UPDATE_DISABLED
-	if _card_view.render_target_update_mode != next_mode:
-		_card_view.render_target_update_mode = next_mode
+	var card_shown := _card.is_visible_in_tree()
+	if _warm > 0:
+		_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	elif not card_shown:
+		if _card_view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_card_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if _card.visible:
+		var wish_changed := _last_wish != safari.wish or _last_wish_act != safari.wish_act
+		_last_wish = safari.wish
+		_last_wish_act = safari.wish_act
 		if not _game.paused:
 			_card_view.show_wish(safari.wish, safari.wish_act, delta)
+		# throttle secondary 3D preview SubViewport to ~20 Hz on mobile/low-end (still instant on new card)
+		_card_tick += 1
+		var stride := 3 if GraphicsQuality.is_mobile_platform() or GraphicsQuality.current == GraphicsQuality.Preset.LOW else 2
+		if card_shown and (wish_changed or _card_tick % stride == 0):
+			_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		set_label(_wish, Safari.Kind.keys()[safari.wish])
 		set_label(_wish_act, ACTS[safari.wish_act])
 		_time.set_ratio(safari.time_left)

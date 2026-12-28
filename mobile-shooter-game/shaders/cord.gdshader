@@ -35,13 +35,19 @@ void fragment() {
 	paint = mix(paint, rope, on_cord);
 	solid = max(solid, on_cord);
 
-	vec2 slope = vec2(bar(h + vec2(1.0, 0.0), HANDLE, 18.0) - d, bar(h + vec2(0.0, 1.0), HANDLE, 18.0) - d);
-	vec3 grip = color * (0.98 + dot(slope, LIGHT_DIR) * 0.4 * smoothstep(-12.0, 0.0, d) - h.y * 0.006 + push * 0.12);
-	grip *= 1.0 - 0.22 * (1.0 - smoothstep(1.0, 2.2, abs(abs(h.x) - 24.0)));
-	grip += pow(max(dot(slope, LIGHT_DIR), 0.0), 4.0) * exp(-pow((d + 6.0) / 3.0, 2.0)) * 0.36;
 	float on_grip = 1.0 - smoothstep(-1.0, 0.0, d);
-	paint = mix(paint, grip, on_grip);
-	solid = max(solid, on_grip);
+	if (on_grip > 0.001) {
+		vec2 slope = vec2(bar(h + vec2(1.0, 0.0), HANDLE, 18.0) - d, bar(h + vec2(0.0, 1.0), HANDLE, 18.0) - d);
+		float dl = dot(slope, LIGHT_DIR);
+		vec3 grip = color * (0.98 + dl * 0.4 * smoothstep(-12.0, 0.0, d) - h.y * 0.006 + push * 0.12);
+		grip *= 1.0 - 0.22 * (1.0 - smoothstep(1.0, 2.2, abs(abs(h.x) - 24.0)));
+		float f = max(dl, 0.0);
+		float f2 = f * f;
+		float ed = (d + 6.0) * (1.0 / 3.0);
+		grip += (f2 * f2) * exp(-ed * ed) * 0.36;
+		paint = mix(paint, grip, on_grip);
+		solid = max(solid, on_grip);
+	}
 
 	float dark = max(shadow, cord_shade);
 	COLOR = vec4(mix(vec3(0.0), paint, solid), max(solid, dark));

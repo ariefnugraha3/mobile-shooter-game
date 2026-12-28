@@ -79,20 +79,27 @@ func step(delta: float) -> void:
 	for i in _items.size():
 		var item := _items[i]
 		var is_chosen := i == chosen
+		if not is_chosen and item.lift < 0.001 and absf(item.toy.rotation.y - REST) < 0.002 and not item.stand.visible:
+			continue
 		item.lift = lerpf(item.lift, float(is_chosen), weight)
+		if not is_chosen and item.lift < 0.001:
+			item.lift = 0.0
 		var at := spot(i)
 		if not _is_out or not is_chosen:
 			item.cartridge.position = at + Vector3(0, 1.22 + item.lift * 0.08, -0.75 + item.lift * 0.3)
 			item.cartridge.scale = Vector3.ONE * (0.9 + item.lift * 0.05)
 		item.stand.visible = item.lift > 0.02
-		item.stand.position = at + Vector3(0, 0, 0.62)
-		item.stand.scale = Vector3.ONE * maxf(item.lift, 0.02)
+		if item.stand.visible:
+			item.stand.position = at + Vector3(0, 0, 0.62)
+			item.stand.scale = Vector3.ONE * maxf(item.lift, 0.02)
 		item.toy.position = at + Vector3(0, item.lift * 0.3, 0.62)
 		item.toy.scale = Vector3.ONE * (0.92 + item.lift * 0.14)
 		if is_chosen:
 			item.toy.rotation.y += delta * SPIN
 		else:
 			item.toy.rotation.y = lerp_angle(item.toy.rotation.y, REST, weight)
+			if absf(item.toy.rotation.y - REST) < 0.002:
+				item.toy.rotation.y = REST
 
 
 # pulls the chosen cartridge out and drops it towards the console

@@ -278,6 +278,7 @@ func _count_down(delta: float) -> void:
 		audio.play(&"go")
 		counted.emit(0)
 		_set_state(State.RACING)
+	audio.sustain(&"engine", 0.72 + (0.42 if pad.gas.is_held else 0.0), 0.75 if pad.gas.is_held else 0.45)
 	car.pose(pad.wheel.value, 0.0, 0.0, pad.brake.is_held, 0.0, delta)
 
 
@@ -344,8 +345,10 @@ func _set_mood() -> void:
 	_backdrop_paint.albedo_color = road.mood(distance + 60.0, "ridge")
 	var mix := road.mix_at(distance)
 	var place: Dictionary = RallyPlaces.ALL[mix[1] if mix[2] > 0.5 else mix[0]]
-	_air.emitting = place.has("air") and absf(mix[2] - 0.5) > 0.3
-	if _air.emitting:
+	var air_on: bool = place.has("air") and absf(mix[2] - 0.5) > 0.3
+	_air.emitting = air_on
+	_air.visible = air_on
+	if air_on:
 		_air.color = place.air
 
 
@@ -503,7 +506,9 @@ func _hum() -> void:
 	var gear := mini(int(speed / 11.5), 3)
 	var revs := (speed - gear * 11.5) / 11.5
 	audio.sustain(&"engine", 0.75 + gear * 0.16 + revs * 0.75, 1.0 if pad.gas.is_held else 0.6)
-	audio.sustain(&"rumble", 0.8 + speed * 0.02, clampf(speed / 12.0, 0.0, 1.0) if is_off_road() else 0.0)
+	var braking := pad.brake.is_held and speed > 10.0
+	var rumble_lvl := clampf(speed / 12.0, 0.0, 1.0) if is_off_road() else (0.55 if braking else 0.0)
+	audio.sustain(&"rumble", 1.35 if braking and not is_off_road() else (0.8 + speed * 0.02), rumble_lvl)
 
 
 func _end_run() -> void:
@@ -551,6 +556,7 @@ func _build_backdrop() -> void:
 	%Entities.add_child(_backdrop)
 
 	_air.emitting = false
+	_air.visible = false
 	_air.amount = maxi(8, roundi(50 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 1.6
 	_air.mesh = MeshFactory.cube(0.1)

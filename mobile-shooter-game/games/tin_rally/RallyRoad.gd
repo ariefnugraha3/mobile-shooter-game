@@ -142,9 +142,19 @@ func _pave(from: float, origin: Vector3) -> ArrayMesh:
 
 
 func _row(s: float, origin: Vector3) -> Array[Vector3]:
+	var count := COLUMNS.size()
 	var points: Array[Vector3] = []
-	for x: float in COLUMNS:
-		points.append(_track.at(s, x, _lift(x, s)) - origin)
+	points.resize(count)
+	var mix := mix_at(s)
+	var p0: int = mix[0]
+	var p1: int = mix[1]
+	var w := smoothstep(0.0, 1.0, mix[2])
+	for idx in count:
+		var x: float = COLUMNS[idx]
+		var y := 0.0
+		if absf(x) > VERGE:
+			y = _rise(p0, x, s) if p0 == p1 else lerpf(_rise(p0, x, s), _rise(p1, x, s), w)
+		points[idx] = _track.at(s, x, y) - origin
 	return points
 
 

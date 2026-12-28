@@ -62,6 +62,7 @@ var _ease_in_left := 0.0
 var _last_notch := 0
 var _warned: Array[bool] = []
 var _bot := RocketBot.new()
+var _last_cam_size := Vector2.ZERO
 
 @onready var audio: AudioSynth = console.audio
 @onready var pad: RocketPad = console.pad
@@ -358,6 +359,9 @@ func _on_broken() -> void:
 # the rocket with the gauges below it, whatever the shape of the picture
 func _place_camera() -> void:
 	var picture := _camera.get_viewport().get_visible_rect().size
+	if picture == _last_cam_size:
+		return
+	_last_cam_size = picture
 	var low := RocketHud.GAUGES / picture.y
 	var high := STRIP / picture.y
 	# half of what is seen at the depth of the rocket

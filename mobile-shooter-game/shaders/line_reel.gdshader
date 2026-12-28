@@ -38,7 +38,8 @@ void fragment() {
 	paint = mix(paint, field * 0.72, marks);
 
 	// the string bulges where the thumb holds it
-	float near = exp(-pow((p.y - thumb) / 26.0, 2.0)) * push;
+	float en = (p.y - thumb) * (1.0 / 26.0);
+	float near = push > 0.001 ? exp(-en * en) * push : 0.0;
 	float thick = 7.0 + near * 3.0;
 	float on_board = step(d, -5.0);
 	paint *= 1.0 - 0.45 * (1.0 - smoothstep(thick - 2.0, thick + 9.0, abs(x - 6.0))) * on_board * step(p.y, can_y);

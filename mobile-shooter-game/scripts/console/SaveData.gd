@@ -16,6 +16,7 @@ var best: Dictionary = {}
 var difficulties: Dictionary = {}
 var meta_currency := 0
 var muted := false
+var music_muted := false
 var skin := 0
 var language: StringName = &"en"
 var quality: GraphicsQuality.Preset = GraphicsQuality.DEFAULT
@@ -112,6 +113,7 @@ func _build_config() -> ConfigFile:
 		file.set_value(DIFFICULTY, id, int(Difficulty.clamp_level(int(difficulties[id]))))
 	file.set_value(PROGRESS, "meta_currency", maxi(meta_currency, 0))
 	file.set_value(SETTINGS, "muted", bool(muted))
+	file.set_value(SETTINGS, "music_muted", bool(music_muted))
 	file.set_value(SETTINGS, "skin", maxi(skin, 0))
 	var clean_lang := language if language in Loc.LANGUAGES else &"en"
 	file.set_value(SETTINGS, "language", String(clean_lang))
@@ -149,6 +151,7 @@ func _apply_config(file: ConfigFile) -> void:
 			difficulties[StringName(id)] = Difficulty.clamp_level(int(file.get_value(DIFFICULTY, id)))
 	meta_currency = maxi(int(file.get_value(PROGRESS, "meta_currency", 0)), 0)
 	muted = bool(file.get_value(SETTINGS, "muted", false))
+	music_muted = bool(file.get_value(SETTINGS, "music_muted", false))
 	skin = maxi(int(file.get_value(SETTINGS, "skin", 0)), 0)
 	var saved_lang := StringName(file.get_value(SETTINGS, "language", "en"))
 	language = saved_lang if saved_lang in Loc.LANGUAGES else &"en"

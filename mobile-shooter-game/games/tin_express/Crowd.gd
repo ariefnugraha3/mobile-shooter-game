@@ -64,7 +64,10 @@ func reset() -> void:
 
 # tops up those waiting there already
 func gather(station: Station, count: int) -> void:
-	var n := riders.filter(func(rider: Rider) -> bool: return rider.mode == Mode.WAITING).size()
+	var n := 0
+	for rider in riders:
+		if rider.mode == Mode.WAITING:
+			n += 1
 	for rider in riders:
 		if n >= count:
 			return
@@ -108,15 +111,26 @@ func change_trains(station: Station, train: Train) -> void:
 
 
 func aboard() -> Array[Rider]:
-	return riders.filter(func(rider: Rider) -> bool: return rider.mode == Mode.SEATED)
+	var out: Array[Rider] = []
+	for rider in riders:
+		if rider.mode == Mode.SEATED:
+			out.append(rider)
+	return out
 
 
 func hats_on() -> int:
-	return aboard().filter(func(rider: Rider) -> bool: return rider.has_hat).size()
+	var total := 0
+	for rider in riders:
+		if rider.mode == Mode.SEATED and rider.has_hat:
+			total += 1
+	return total
 
 
 func is_settled() -> bool:
-	return riders.all(func(rider: Rider) -> bool: return rider.mode != Mode.BOARDING and rider.mode != Mode.LEAVING)
+	for rider in riders:
+		if rider.mode == Mode.BOARDING or rider.mode == Mode.LEAVING:
+			return false
+	return true
 
 
 # a jolt. returns how many hats went overboard

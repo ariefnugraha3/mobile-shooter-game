@@ -412,7 +412,7 @@ func _reset(place: int) -> void:
 
 # next to the picture there is nothing to see yet, so this may take a few steps
 func _lay() -> void:
-	railway.lay_some(LAY_PER_STEP)
+	railway.lay_some(1 if GraphicsQuality.active_particle_scale() <= 0.6 else LAY_PER_STEP)
 	if railway.is_laid(s):
 		_open_doors()
 
@@ -794,8 +794,10 @@ func _set_mood() -> void:
 	_backdrop_paint.albedo_color = railway.mood(s + 45.0, "ridge")
 	var mix := railway.mix_at(s)
 	var place: Dictionary = ExpressPlaces.ALL[mix[1] if mix[2] > 0.5 else mix[0]]
-	_air.emitting = place.has("air") and absf(mix[2] - 0.5) > 0.3
-	if _air.emitting:
+	var air_on: bool = place.has("air") and absf(mix[2] - 0.5) > 0.3
+	_air.emitting = air_on
+	_air.visible = air_on
+	if air_on:
 		_air.color = place.air
 
 
@@ -831,6 +833,7 @@ func _build_backdrop() -> void:
 	_entities.add_child(_backdrop)
 
 	_air.emitting = false
+	_air.visible = false
 	_air.amount = maxi(8, roundi(50 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 1.6
 	_air.mesh = MeshFactory.cube(0.12)

@@ -268,8 +268,10 @@ func _set_mood() -> void:
 	if place == _air_place:
 		return
 	_air_place = place
-	_air.emitting = place >= 0 and Biomes.ALL[place].has("air")
-	if _air.emitting:
+	var air_on: bool = place >= 0 and Biomes.ALL[place].has("air")
+	_air.emitting = air_on
+	_air.visible = air_on
+	if air_on:
 		var drift: Vector3 = Biomes.ALL[place].drift
 		_air.color = Biomes.ALL[place].air
 		_air.direction = drift.normalized()
@@ -279,6 +281,7 @@ func _set_mood() -> void:
 
 func _build_air() -> void:
 	_air.emitting = false
+	_air.visible = false
 	_air.amount = maxi(8, roundi(40 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 3.0
 	_air.mesh = MeshFactory.cube(0.08)

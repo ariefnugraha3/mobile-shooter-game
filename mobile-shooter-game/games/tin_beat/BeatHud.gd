@@ -46,6 +46,10 @@ class HitReceptors extends Control:
 	var flash_kind: Array[StringName] = [&"", &"", &"", &""]
 	var last_off := NAN
 	var meter_left := 0.0
+	var _cached_tips: Array[Vector2] = []
+	var _cached_size := Vector2.ZERO
+	var _cached_cam_pos := Vector3.INF
+	var _cached_cam_rot := Vector3.INF
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -80,10 +84,15 @@ class HitReceptors extends Control:
 		if game == null or camera == null or game.state != TinBeat.State.PLAYING or game.phase != TinBeat.Phase.MARCHING:
 			return
 		var line := game.line
-		var tips: Array[Vector2] = []
-		for i in Drumline.COLUMNS:
-			var p := camera.unproject_position(BarrelView.tip(i)) - Vector2(0.0, GameHud.STRIP_HEIGHT)
-			tips.append(Vector2(roundf(p.x), roundf(clampf(p.y, 14.0, size.y - 36.0))))
+		if _cached_tips.size() != Drumline.COLUMNS or _cached_size != size or _cached_cam_pos != camera.position or _cached_cam_rot != camera.rotation:
+			_cached_size = size
+			_cached_cam_pos = camera.position
+			_cached_cam_rot = camera.rotation
+			_cached_tips.clear()
+			for i in Drumline.COLUMNS:
+				var p := camera.unproject_position(BarrelView.tip(i)) - Vector2(0.0, GameHud.STRIP_HEIGHT)
+				_cached_tips.append(Vector2(roundf(p.x), roundf(clampf(p.y, 14.0, size.y - 36.0))))
+		var tips := _cached_tips
 
 		var lane_w := absf(tips[1].x - tips[0].x) if tips.size() >= 2 else 64.0
 		var box_w := roundf(clampf(lane_w * 0.74, 34.0, 62.0))
@@ -233,7 +242,7 @@ func _show_sync() -> void:
 	if _game.state != TinBeat.State.SYNC:
 		return
 	var meter := _game.meter
-	if _console.save.muted:
+	if _console.save.muted or _console.save.music_muted:
 		_sync_text.text = "SOUND IS OFF"
 	elif meter.is_done():
 		_sync_text.text = "SET. DRUMS AND MUSIC\nMEET NOW"

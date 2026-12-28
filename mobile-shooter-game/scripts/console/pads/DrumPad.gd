@@ -54,23 +54,23 @@ class CueOverlay extends Control:
 						var ring_r := lerpf(hoop_r, outer_r + 12.0, frac)
 						var ring_col := base.lerp(PERFECT_GOLD, (1.0 - frac) * 0.65)
 						var ring_alpha := lerpf(0.95, 0.35, frac)
-						draw_arc(center, ring_r, 0.0, TAU, 48, Color(ring_col, ring_alpha), lerpf(4.5, 2.5, frac), true)
+						draw_arc(center, ring_r, 0.0, TAU, 24, Color(ring_col, ring_alpha), lerpf(4.5, 2.5, frac), true)
 					if in_perfect:
 						# unmistakable bright white-gold bullseye flash right on the PERFECT beat
-						draw_arc(center, hoop_r + 3.0, 0.0, TAU, 48, Color(PERFECT_GOLD, 0.45), 11.0, true)
-						draw_arc(center, hoop_r, 0.0, TAU, 48, Color(PERFECT_GOLD, 0.98), 5.5, true)
-						draw_circle(center, hoop_r - 16.0, Color(PERFECT_GOLD, 0.24), true, -1.0, true)
+						draw_arc(center, hoop_r + 3.0, 0.0, TAU, 24, Color(PERFECT_GOLD, 0.45), 11.0, true)
+						draw_arc(center, hoop_r, 0.0, TAU, 24, Color(PERFECT_GOLD, 0.98), 5.5, true)
+						draw_circle(center, hoop_r - 16.0, Color(PERFECT_GOLD, 0.24), true, -1.0, false)
 					elif in_good:
-						draw_arc(center, hoop_r + 1.0, 0.0, TAU, 48, Color(base.lightened(0.28), 0.82), 4.5, true)
+						draw_arc(center, hoop_r + 1.0, 0.0, TAU, 24, Color(base.lightened(0.28), 0.82), 4.5, true)
 			# 2. Hit & miss burst feedback
 			if owner_pad._hit_flash[i] > 0.0:
 				var t := 1.0 - owner_pad._hit_flash[i] / FLASH_TIME
 				var col := PERFECT_GOLD if owner_pad._hit_perfect[i] else base.lightened(0.25)
 				var burst_r := lerpf(hoop_r, outer_r + 14.0, t)
-				draw_arc(center, burst_r, 0.0, TAU, 48, Color(col, (1.0 - t) * 0.92), lerpf(6.0, 2.0, t), true)
+				draw_arc(center, burst_r, 0.0, TAU, 24, Color(col, (1.0 - t) * 0.92), lerpf(6.0, 2.0, t), true)
 			if owner_pad._miss_flash[i] > 0.0:
 				var m := owner_pad._miss_flash[i] / FLASH_TIME
-				draw_arc(center, hoop_r, 0.0, TAU, 48, Color(MISS_RED, m * 0.85), 5.0, true)
+				draw_arc(center, hoop_r, 0.0, TAU, 24, Color(MISS_RED, m * 0.85), 5.0, true)
 
 
 func _init() -> void:
@@ -103,9 +103,16 @@ func set_cues(deltas: Array[float], perfect_at: float, good_at: float) -> void:
 	_active = true
 	_perfect_at = perfect_at
 	_good_at = good_at
+	var any_near := false
 	for i in mini(deltas.size(), 4):
-		_deltas[i] = deltas[i]
-	_cues.queue_redraw()
+		var d := deltas[i]
+		if d <= APPROACH and d >= -good_at:
+			any_near = true
+		elif _deltas[i] <= APPROACH and _deltas[i] >= -good_at:
+			any_near = true
+		_deltas[i] = d
+	if any_near:
+		_cues.queue_redraw()
 
 
 func clear_cues() -> void:

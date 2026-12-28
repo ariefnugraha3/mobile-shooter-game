@@ -31,10 +31,16 @@ func _init(width: int, length: int, height: Callable, paint: Callable, wobble: C
 func build_row() -> ArrayMesh:
 	var ahead := _points(_row + 1)
 	for i in _width:
-		var quad := [_behind[i], _behind[i + 1], ahead[i + 1], ahead[i]]
-		var turn := _rng.randi() % 2
-		_triangle(quad[turn], quad[turn + 1], quad[turn + 2])
-		_triangle(quad[turn], quad[turn + 2], quad[(turn + 3) % 4])
+		var p0 := _behind[i]
+		var p1 := _behind[i + 1]
+		var p2 := ahead[i + 1]
+		var p3 := ahead[i]
+		if (_rng.randi() & 1) == 0:
+			_triangle(p0, p1, p2)
+			_triangle(p0, p2, p3)
+		else:
+			_triangle(p1, p2, p3)
+			_triangle(p1, p3, p0)
 	_behind = ahead
 	_row += 1
 	return _st.commit() if _row == _length else null
@@ -49,13 +55,22 @@ func build() -> ArrayMesh:
 
 # the outer rows stay straight so any two patches line up
 func _points(row: int) -> Array[Vector3]:
+	var count := _width + 1
 	var points: Array[Vector3] = []
+	points.resize(count)
 	var is_seam := row == 0 or row == _length
 	var ragged: float = 0.0 if is_seam else _wobble.call(float(row))
-	for i in _width + 1:
-		var x := i - _width * 0.5 + _rng.randf_range(-ragged, ragged)
-		var z := row + _rng.randf_range(-ragged, ragged)
-		points.append(Vector3(x, _height.call(x, z), z))
+	var half := _width * 0.5
+	var frow := float(row)
+	if ragged == 0.0:
+		for i in count:
+			var x := float(i) - half
+			points[i] = Vector3(x, _height.call(x, frow), frow)
+	else:
+		for i in count:
+			var x := float(i) - half + _rng.randf_range(-ragged, ragged)
+			var z := frow + _rng.randf_range(-ragged, ragged)
+			points[i] = Vector3(x, _height.call(x, z), z)
 	return points
 
 

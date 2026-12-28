@@ -34,7 +34,11 @@ func _init() -> void:
 
 func _process(_delta: float) -> void:
 	for i in active_count:
-		var is_down: bool = KEYS[i].any(func(key: Key) -> bool: return Input.is_physical_key_pressed(key))
+		var is_down := false
+		for key: Key in KEYS[i]:
+			if Input.is_physical_key_pressed(key):
+				is_down = true
+				break
 		if is_down and not _were_down[i]:
 			switches[i].flip()
 		_were_down[i] = is_down

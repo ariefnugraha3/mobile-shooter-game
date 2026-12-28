@@ -30,6 +30,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("baked")
 shader = ExtResource("shell")
+opaque = true
 
 [node name="SafeArea" type="MarginContainer" parent="."]
 unique_name_in_owner = true

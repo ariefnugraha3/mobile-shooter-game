@@ -97,7 +97,7 @@ func _test_console() -> void:
 
 	# open global settings via top pill: deck animates to 4-way MenuPad (OK + CANCEL)
 	_main.get_node("%StartPill").tapped.emit()
-	await _frames(25)
+	await _settle_pad()
 	var mpad: MenuPad = _console.menu_pad
 	var settings: ConsoleSettings = _console._settings
 	var mcross := mpad.cross.get_global_rect()
@@ -196,7 +196,7 @@ func _test_console() -> void:
 	# CANCEL exits settings to game shelf and restores big START button
 	_touch(2, mpad.cancel.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
-	await _frames(25)
+	await _settle_pad()
 	_check(not home.is_settings_open and not _console.is_menu_pad_active() and pad.mode == ButtonPad.Mode.SHELF and pad.start.visible,
 			"CANCEL returns to game shelf with the big START button")
 
@@ -212,9 +212,13 @@ func _test_console() -> void:
 		_touch(2, pad.start.get_global_rect().get_center(), true)
 		_touch(2, Vector2.ZERO, false)
 		var saw_closed := false
-		for k in 90:
+		for k in 240:
 			await process_frame
 			saw_closed = saw_closed or shutter.is_closed
+			var launching := is_instance_valid(home) and home.is_launching()
+			if not launching and not _console.is_swapping and not shutter.visible and _console.cartridge.id == game.id:
+				break
+		await _settle_pad()
 		_check(_console.cartridge.id == game.id and not _console.is_swapping, "START plays %s" % game.title)
 		_check(pill_label.text == "SETTINGS", "top pill always reads SETTINGS inside %s" % game.title)
 		_check(saw_closed and not shutter.visible, "%s swapped behind the mechanical shutter" % game.title)
@@ -274,8 +278,7 @@ func _test_console() -> void:
 		var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 		_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 		_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-		for k in 60:
-			await process_frame
+		await _wait_swap()
 		home = _console.cartridge as Home
 		_check(home != null and home.index == i and not _console.is_swapping and not shutter.visible,
 				"back returns to the shelf, at the same cartridge")
@@ -2124,6 +2127,24 @@ func _test_layout() -> void:
 	_check(jpad.middle(0).x < 160.0 and wide_deck.x - jpad.middle(3).x < 160.0 and jpad.middle(2).x - jpad.middle(1).x > 300.0,
 			"JackPad splits into left and right thumb clusters on wide tablets")
 	jpad.free()
+	var tpad := TirePad.new()
+	root.add_child(tpad)
+	tpad.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tpad.size = Vector2(ControlPad.PHONE_WIDTH, 314.0)
+	tpad._arrange()
+	var phone_patch_center := tpad.patch.get_rect().get_center().x
+	tpad.size = wide_deck
+	tpad._arrange()
+	var wide_wrench_x := tpad.wrench.get_rect().get_center().x
+	var wide_patch_x := tpad.patch.get_rect().get_center().x
+	var wide_pump_x := tpad.pump.get_rect().get_center().x
+	_check(is_equal_approx(phone_patch_center, ControlPad.PHONE_WIDTH * 0.5)
+			and wide_wrench_x < 160.0
+			and wide_patch_x > wide_deck.x * 0.65
+			and wide_pump_x - wide_patch_x < 220.0
+			and not tpad.patch.get_rect().intersects(tpad.pump.get_rect()),
+			"TirePad keeps PATCH centered on phones and tucks it beside PUMP in the right thumb cluster on wide tablets")
+	tpad.free()
 
 
 func _test_multitouch() -> void:
@@ -4615,7 +4636,7 @@ func _test_shop() -> void:
 	_check(ads.shown == 1 and _console.cartridge.get("state") == 1 and _console.cartridge.process_mode == Node.PROCESS_MODE_INHERIT, "and the run starts once it is gone")
 	_console.breaks._last = -9999.0
 	_console.eject()
-	await _frames(40)
+	await _wait_swap()
 	_check(ads.shown == 1 and _console.cartridge is Home, "leaving a run shows none")
 	shop.use(StoreLink.new(), AdLink.new())
 
@@ -6292,6 +6313,45 @@ func _test_sound() -> void:
 			and AudioServer.get_bus_index(&"Ambient") > 0 and AudioServer.get_bus_index(&"Music") > 0,
 			"audio buses keep Master at index 0")
 
+	# procedural BGM covers Home + all 20 non-rhythm cartridges, stays unclipped & >= 12 dB below hurt
+	var missing_bgm := []
+	if not ConsoleBgm.has_theme(Cartridges.HOME):
+		missing_bgm.append(Cartridges.HOME)
+	for game in Cartridges.GAMES:
+		if game.id != &"tin_beat" and not ConsoleBgm.has_theme(game.id):
+			missing_bgm.append(game.id)
+	_check(missing_bgm.is_empty() and not ConsoleBgm.has_theme(&"tin_beat"),
+			"ConsoleBgm defines original themes for Home + all 20 non-rhythm games (yielding to BEAT BOXX) %s" % [missing_bgm])
+	var bgm_peak := 0.0
+	var bgm_level := -INF
+	var music_bus_db := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))
+	for id: StringName in ConsoleBgm.theme_ids():
+		var bar_frames := ConsoleBgm.render_bar(id, 0)
+		for frame in bar_frames:
+			bgm_peak = maxf(bgm_peak, maxf(absf(frame.x), absf(frame.y)))
+		bgm_level = maxf(bgm_level, _level_of(bar_frames) + ConsoleBgm.BASE_DB + music_bus_db)
+	_check(bgm_peak < MusicPlayer.PEAK and bgm_level <= loudness[&"hurt"] - 12.0,
+			"all %d BGM themes stay unclipped and >= 12 dB below hurt (peak %.2f, %.1f vs %.1f dB)" % [
+				ConsoleBgm.theme_ids().size(), bgm_peak, bgm_level, loudness[&"hurt"]])
+
+	# Settings row 8 toggles MUSIC independently from Master sound and persists
+	var music_bus := AudioServer.get_bus_index(&"Music")
+	var home := _console.cartridge as Home
+	if home != null and home.is_booting:
+		home._finish_boot()
+	home.open_settings()
+	await _frames(2)
+	home.select_setting(8)
+	var muted_only_music := _console.save.music_muted and SaveData.new(_save_path).music_muted \
+			and AudioServer.is_bus_mute(music_bus) and not AudioServer.is_bus_mute(0)
+	home.select_setting(8)
+	var unmuted_music := not _console.save.music_muted and not SaveData.new(_save_path).music_muted \
+			and not AudioServer.is_bus_mute(music_bus)
+	home.close_settings()
+	await _settle_pad()
+	_check(muted_only_music and unmuted_music,
+			"Settings row 8 toggles MUSIC independently from SFX and saves it")
+
 
 # Android stability, low-end optimization, Back/Exit confirmation, atomic save, and release preset guards
 func _test_android() -> void:
@@ -6316,6 +6376,9 @@ func _test_android() -> void:
 			"mobile Auto and Low cap 3D resolution scale at <= 0.85")
 	_check(GraphicsQuality.particle_scale(GraphicsQuality.Preset.LOW, true) < GraphicsQuality.particle_scale(GraphicsQuality.Preset.HIGH, true),
 			"Low preset reduces particle count")
+	_check(GraphicsQuality.is_low_end_gpu_name("Mali-400 MP") and GraphicsQuality.is_low_end_gpu_name("PowerVR Rogue GE8320") \
+			and GraphicsQuality.is_low_end_gpu_name("Adreno (TM) 308") and not GraphicsQuality.is_low_end_gpu_name("Adreno (TM) 750"),
+			"GraphicsQuality classifies low-end mobile GPUs accurately")
 
 	# every SubViewport in the scene (including BakedRect, CardView, PhotoLab) must keep msaa_3d disabled
 	var bad_viewports := []
@@ -6464,11 +6527,17 @@ func _test_android() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
 	# pause lifecycle saves dirty state immediately
+	var prev_rally_best := _console.save.best_of(&"tin_rally")
 	_console.save.best[&"tin_rally"] = 4321
 	_console.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	_check(SaveData.new(_save_path).best_of(&"tin_rally") == 4321,
 			"NOTIFICATION_APPLICATION_PAUSED flushes SaveData immediately")
 	_console.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	if prev_rally_best == 0:
+		_console.save.best.erase(&"tin_rally")
+	else:
+		_console.save.best[&"tin_rally"] = prev_rally_best
+	_console.save.write()
 
 	# 5. Export presets & keystore secret hygiene
 	var presets := ConfigFile.new()
@@ -6550,7 +6619,7 @@ func _test_android() -> void:
 	_check(on_saved and fake_notify.schedules.size() == sched_before_off + 1 and fake_notify.schedules[-1].delay == 43200,
 			"re-enabling Settings row 7 persists ON and schedules 12h reminder on exit")
 	home.close_settings()
-	await _frames(2)
+	await _settle_pad()
 	# restore console state cleanly
 	_console.reminder.set_plugin_for_test(null)
 	_console.save.notifications_enabled = prev_enabled
@@ -6601,7 +6670,7 @@ func _test_menupad() -> void:
 		_main.get_node("%StartPill").tapped.emit()
 		await _frames(2)
 	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-	await _frames(25)
+	await _settle_pad()
 	_check(_console._exit_dialog.visible and _console.is_menu_pad_active() and mpad.is_processing_input(),
 			"ExitDialog activates 4-way MenuPad")
 	_check(_console._exit_dialog._selected == 0, "ExitDialog starts focused on STAY (left button)")
@@ -6612,7 +6681,7 @@ func _test_menupad() -> void:
 	_tap_at(cross_arm.call(Vector2.LEFT))
 	_check(_console._exit_dialog._selected == 0, "LEFT moves ExitDialog focus back to STAY")
 	_tap_at(_middle(mpad.ok))
-	await _frames(25)
+	await _settle_pad()
 	_check(not _console._exit_dialog.visible and not _console.is_menu_pad_active() and _console._game_bay.visible,
 			"OK on STAY closes ExitDialog and returns to Home ButtonPad")
 
@@ -6698,7 +6767,7 @@ func _test_menupad() -> void:
 	_check(not picker.visible and platoon.state == TinPlatoon.State.PLAYING and platoon.difficulty == Difficulty.Level.EASY,
 			"OK on difficulty picker starts the run on chosen difficulty")
 	_check(animated_to_game, "switching from MenuPad to gameplay pad animates smoothly")
-	await _frames(25)
+	await _settle_pad()
 	_check(not _console.is_menu_pad_active() and _console._game_bay.visible and not _console._menu_bay.visible
 			and _console._game_bay.position.is_equal_approx(Vector2.ZERO) and _console.pad.is_processing_input(),
 			"after transition, gameplay pad is seated and active")
@@ -6708,38 +6777,37 @@ func _test_menupad() -> void:
 	await _frames(2)
 	var animated_to_menu := _console._bay_tween != null and _console._bay_tween.is_running()
 	_check(animated_to_menu and _console.is_menu_pad_active(), "opening Pause animates deck to MenuPad")
-	await _frames(25)
+	await _settle_pad()
 	_check(_console._menu_bay.visible and not _console._game_bay.visible and mpad.is_processing_input()
 			and _console._menu_bay.position.is_equal_approx(Vector2.ZERO),
 			"MenuPad settles flush on Pause menu")
 	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(hud.menu_index() == 1, "DOWN navigates Pause menu items")
 	_tap_at(_middle(mpad.cancel))
-	await _frames(25)
+	await _settle_pad()
 	_check(not platoon.paused and not _console.is_menu_pad_active() and _console._game_bay.visible,
 			"CANCEL on Pause menu resumes gameplay and animates back to gameplay pad")
 
 	# Platoon Upgrade Draft -> MenuPad picks card with DOWN + OK
 	platoon._clear_wave()
 	hud._draft_opened_at = -1000
-	await _frames(25)
+	await _settle_pad()
 	_check(platoon.state == TinPlatoon.State.UPGRADE_SELECT and _console.is_menu_pad_active() and hud.active_menu() == &"draft",
 			"upgrade draft switches deck to MenuPad")
 	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(hud.menu_index() == 1, "DOWN selects second upgrade card")
 	_tap_at(_middle(mpad.ok))
-	await _frames(25)
+	await _settle_pad()
 	_check(platoon.state == TinPlatoon.State.PLAYING and platoon.wave == 2 and not _console.is_menu_pad_active(),
 			"OK picks highlighted upgrade card and animates back to TwinStickPad")
 
 	# Game Over -> MenuPad active, CANCEL ejects back to Home shelf (ButtonPad)
 	platoon._end_run()
-	await _frames(25)
+	await _settle_pad()
 	_check(platoon.state == TinPlatoon.State.GAME_OVER and _console.is_menu_pad_active() and hud.active_menu() == &"over",
 			"Game Over menu switches deck to MenuPad")
 	_tap_at(_middle(mpad.cancel))
-	for k in 90:
-		await process_frame
+	await _wait_swap()
 	_check(_console.cartridge.id == Cartridges.HOME and not _console.is_menu_pad_active() and _console._game_bay.visible,
 			"CANCEL on Game Over ejects back to Home shelf with ButtonPad")
 
@@ -6748,11 +6816,11 @@ func _test_menupad() -> void:
 	var beat: TinBeat = _console.cartridge
 	_check(_console.is_menu_pad_active(), "BEAT BOXX starts with MenuPad on title menu")
 	beat.start_sync()
-	await _frames(25)
+	await _settle_pad()
 	_check(beat.state == TinBeat.State.SYNC and not _console.is_menu_pad_active() and _console._game_bay.visible,
 			"BEAT BOXX SYNC mode switches to DrumPad so player can strike drums")
 	beat.end_sync()
-	await _frames(25)
+	await _settle_pad()
 	_check(beat.state == TinBeat.State.MENU and _console.is_menu_pad_active(),
 			"leaving SYNC switches back to MenuPad")
 
@@ -6760,27 +6828,26 @@ func _test_menupad() -> void:
 	await _insert(&"tin_rally")
 	var rally: TinRally = _console.cartridge
 	rally.start_run()
-	await _frames(25)
+	await _settle_pad()
 	_check(not _console.is_menu_pad_active() and _main.get_node("%StartPill/Print").text == "SETTINGS",
 			"top pill reads SETTINGS during gameplay")
 	_main.get_node("%StartPill").tapped.emit()
-	await _frames(25)
+	await _settle_pad()
 	_check(_console._settings.visible and _console._settings.in_game and _console._settings.row_count() == ConsoleSettings.GAME_COUNT
 			and _console.is_held() and _console.is_menu_pad_active() and mpad.is_processing_input(),
 			"SETTINGS pill pauses minigame, activates 4-way MenuPad, and shows EJECT GAME row")
 	_tap_at(_middle(mpad.cancel))
-	await _frames(25)
+	await _settle_pad()
 	_check(not _console._settings.visible and not _console.is_held() and not _console.is_menu_pad_active()
 			and rally.is_simulating(),
 			"CANCEL closes global Settings and resumes minigame gameplay")
 	_main.get_node("%StartPill").tapped.emit()
-	await _frames(25)
-	# UP wraps from row 0 directly to row 8 (EJECT GAME), OK ejects straight back to Home shelf
+	await _settle_pad()
+	# UP wraps from row 0 directly to row 9 (EJECT GAME), OK ejects straight back to Home shelf
 	_tap_at(cross_arm.call(Vector2.UP))
-	_check(_console._settings.selected == 8, "UP wraps to EJECT GAME inside minigame Settings")
+	_check(_console._settings.selected == 9, "UP wraps to EJECT GAME inside minigame Settings")
 	_tap_at(_middle(mpad.ok))
-	for k in 90:
-		await process_frame
+	await _wait_swap()
 	_check(_console.cartridge.id == Cartridges.HOME and not _console._settings.visible and not _console.is_held(),
 			"OK on EJECT GAME closes Settings and ejects cleanly back to Home shelf")
 
@@ -6878,10 +6945,26 @@ func _find_files(dir: String, extensions: Array) -> Array:
 func _insert(id: StringName) -> void:
 	if _console.cartridge.id != id:
 		_console.insert(id)
-		while _console.is_swapping:
-			await process_frame
-		await _frames(20)
+		await _wait_swap()
 	_game = _console.cartridge as TinPlatoon
+
+
+func _wait_swap() -> void:
+	await _frames(2)
+	var guard := 0
+	while (_console.is_swapping or _console._shutter.visible) and guard < 240:
+		await process_frame
+		guard += 1
+	await _settle_pad()
+
+
+func _settle_pad() -> void:
+	await _frames(2)
+	var guard := 0
+	while _console._bay_tween != null and _console._bay_tween.is_running() and guard < 180:
+		await process_frame
+		guard += 1
+	await _frames(2)
 
 
 func _start() -> void:

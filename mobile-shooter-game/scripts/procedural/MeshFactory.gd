@@ -10,6 +10,8 @@ enum Prop {
 }
 
 const TEXELS_PER_UNIT := 14.0
+const UV_SCALE := TEXELS_PER_UNIT / MaterialFactory.GRAIN_SIZE
+const BOX_FACES := [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]]
 
 const UNIFORMS := {
 	Kind.PLAYER: [Color("3d86c6"), Color("245078"), Color("7fd0f0")],
@@ -28,6 +30,20 @@ static var _cache: Dictionary = {}
 
 static func clear() -> void:
 	_cache.clear()
+
+
+# frees cartridge-specific procedural meshes between game swaps so RAM stays flat on 2GB phones
+# while keeping Home shelf, shared props, and core primitive meshes warm for fast game swaps
+static func trim_for_cartridge() -> void:
+	if _cache.size() <= 140:
+		return
+	var keep: Dictionary = {}
+	for key: String in _cache:
+		if key.begins_with("cartridge_") or key.begins_with("cabinet_") or key.begins_with("prop_") \
+				or key.begins_with("cube_") or key.begins_with("disc_") \
+				or key == "padlock" or key == "toy_stand" or key == "letter_blocks" or key == "laser":
+			keep[key] = _cache[key]
+	_cache = keep
 
 
 # for models that live with their game. null means: build it and store() it
@@ -420,40 +436,65 @@ static func store(key: String, st: SurfaceTool) -> ArrayMesh:
 # used by TerrainPatch too. winding is picked so the face points away from `inside`
 static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color, inside: Vector3) -> void:
 	var normal := (c - a).cross(b - a)
-	if normal.dot((a + b + c) / 3.0 - inside) < 0.0:
+	if normal.dot((a + b + c) * (1.0 / 3.0) - inside) < 0.0:
 		var swap := b
 		b = c
 		c = swap
 		normal = -normal
 	normal = normal.normalized()
 	var axis := normal.abs().max_axis_index()
-	for vertex: Vector3 in [a, b, c]:
-		var flat := Vector2(vertex.x, vertex.z)
-		if axis == Vector3.AXIS_X:
-			flat = Vector2(vertex.z, vertex.y)
-		elif axis == Vector3.AXIS_Z:
-			flat = Vector2(vertex.x, vertex.y)
-		st.set_uv(flat * TEXELS_PER_UNIT / MaterialFactory.GRAIN_SIZE)
-		st.set_color(color)
-		st.set_normal(normal)
-		st.add_vertex(vertex)
+	st.set_color(color)
+	st.set_normal(normal)
+	if axis == Vector3.AXIS_X:
+		st.set_uv(Vector2(a.z, a.y) * UV_SCALE)
+		st.add_vertex(a)
+		st.set_uv(Vector2(b.z, b.y) * UV_SCALE)
+		st.add_vertex(b)
+		st.set_uv(Vector2(c.z, c.y) * UV_SCALE)
+		st.add_vertex(c)
+	elif axis == Vector3.AXIS_Z:
+		st.set_uv(Vector2(a.x, a.y) * UV_SCALE)
+		st.add_vertex(a)
+		st.set_uv(Vector2(b.x, b.y) * UV_SCALE)
+		st.add_vertex(b)
+		st.set_uv(Vector2(c.x, c.y) * UV_SCALE)
+		st.add_vertex(c)
+	else:
+		st.set_uv(Vector2(a.x, a.z) * UV_SCALE)
+		st.add_vertex(a)
+		st.set_uv(Vector2(b.x, b.z) * UV_SCALE)
+		st.add_vertex(b)
+		st.set_uv(Vector2(c.x, c.z) * UV_SCALE)
+		st.add_vertex(c)
 
 
 static func box(st: SurfaceTool, center: Vector3, size: Vector3, color: Color,
 		top_scale := Vector2.ONE, basis := Basis.IDENTITY) -> void:
-	var points: Array[Vector3] = []
-	for i in 8:
-		var corner := Vector3(
-				0.5 if i & 1 else -0.5,
-				0.5 if i & 2 else -0.5,
-				0.5 if i & 4 else -0.5) * size
-		if i & 2:
-			corner.x *= top_scale.x
-			corner.z *= top_scale.y
-		points.append(center + basis * corner)
-	for face: Array in [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]]:
-		tri(st, points[face[0]], points[face[1]], points[face[2]], color, center)
-		tri(st, points[face[0]], points[face[2]], points[face[3]], color, center)
+	var hx := size.x * 0.5
+	var hy := size.y * 0.5
+	var hz := size.z * 0.5
+	var tx := hx * top_scale.x
+	var tz := hz * top_scale.y
+	var p0 := center + basis * Vector3(-hx, -hy, -hz)
+	var p1 := center + basis * Vector3(hx, -hy, -hz)
+	var p2 := center + basis * Vector3(-tx, hy, -tz)
+	var p3 := center + basis * Vector3(tx, hy, -tz)
+	var p4 := center + basis * Vector3(-hx, -hy, hz)
+	var p5 := center + basis * Vector3(hx, -hy, hz)
+	var p6 := center + basis * Vector3(-tx, hy, tz)
+	var p7 := center + basis * Vector3(tx, hy, tz)
+	tri(st, p0, p2, p6, color, center)
+	tri(st, p0, p6, p4, color, center)
+	tri(st, p1, p3, p7, color, center)
+	tri(st, p1, p7, p5, color, center)
+	tri(st, p0, p1, p5, color, center)
+	tri(st, p0, p5, p4, color, center)
+	tri(st, p2, p3, p7, color, center)
+	tri(st, p2, p7, p6, color, center)
+	tri(st, p0, p1, p3, color, center)
+	tri(st, p0, p3, p2, color, center)
+	tri(st, p4, p5, p7, color, center)
+	tri(st, p4, p7, p6, color, center)
 
 
 static func limb(st: SurfaceTool, from: Vector3, to: Vector3, thickness: float, color: Color) -> void:

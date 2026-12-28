@@ -45,7 +45,13 @@ func _init() -> void:
 
 
 func _process(delta: float) -> void:
-	hold(KEYBOARD, keys.any(func(key: Key) -> bool: return Input.is_physical_key_pressed(key)))
+	if not keys.is_empty():
+		var key_down := false
+		for key in keys:
+			if Input.is_physical_key_pressed(key):
+				key_down = true
+				break
+		hold(KEYBOARD, key_down)
 	var target := float(is_held)
 	if _push != target:
 		_push = move_toward(_push, target, delta * TRAVEL_SPEED)

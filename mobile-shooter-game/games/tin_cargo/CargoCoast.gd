@@ -160,8 +160,10 @@ func _set_mood(mix: Array) -> void:
 	_sun.light_color = _mood(mix, "sun")
 	_ridge_paint.albedo_color = _mood(mix, "ridge")
 	var place: Dictionary = CargoPlaces.ALL[mix[1] if mix[2] > 0.5 else mix[0]]
-	_air.emitting = place.has("air") and absf(mix[2] - 0.5) > 0.3
-	if _air.emitting:
+	var air_on: bool = place.has("air") and absf(mix[2] - 0.5) > 0.3
+	_air.emitting = air_on
+	_air.visible = air_on
+	if air_on:
 		_air.color = place.air
 
 
@@ -271,9 +273,10 @@ func _build_ridge() -> void:
 # weather stays behind the ship, in front of her it would hide the crates
 func _build_air() -> void:
 	_air.emitting = false
+	_air.visible = false
 	_air.amount = maxi(8, roundi(60 * GraphicsQuality.active_particle_scale()))
 	_air.lifetime = 5.0
-	_air.preprocess = 3.0
+	_air.preprocess = 0.0 if GraphicsQuality.active_particle_scale() <= 0.6 else 3.0
 	_air.mesh = MeshFactory.cube(0.16)
 	_air.material_override = MaterialFactory.unshaded_vertex()
 	_air.position = Vector3(0, 9.0, -9.0)

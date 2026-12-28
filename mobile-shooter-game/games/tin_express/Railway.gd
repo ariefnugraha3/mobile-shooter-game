@@ -128,10 +128,17 @@ func mood(s: float, key: String) -> Color:
 	return ExpressPlaces.ALL[mix[0]][key].lerp(ExpressPlaces.ALL[mix[1]][key], smoothstep(0.0, 1.0, mix[2]))
 
 
-# of the brakes, less on icy rails
+# of the brakes, less on icy rails (allocation-free hot path called 90x per stopping_point)
 func grip(s: float) -> float:
-	var mix := mix_at(s)
-	return lerpf(ExpressPlaces.ALL[mix[0]].get("grip", 1.0), ExpressPlaces.ALL[mix[1]].get("grip", 1.0), mix[2])
+	var n := _legs.size()
+	for i in range(n - 1, 0, -1):
+		var start: float = _legs[i].start
+		if s >= start:
+			var t := minf((s - start) / BORDER, 1.0)
+			var g0: float = ExpressPlaces.ALL[_legs[i - 1].place].get("grip", 1.0)
+			var g1: float = ExpressPlaces.ALL[_legs[i].place].get("grip", 1.0)
+			return lerpf(g0, g1, t)
+	return float(ExpressPlaces.ALL[_legs[0].place].get("grip", 1.0))
 
 
 func _lay() -> void:
@@ -169,37 +176,48 @@ func _shape(from: float, origin: Vector3) -> ArrayMesh:
 
 func _lay_rails(st: SurfaceTool, s: float, origin: Vector3) -> void:
 	var under := _line.at(s, 0.0, -2.0) - origin
+	var steel := Color("a9a69c")
+	var steel_dark := steel.darkened(0.45)
 	for i in SLEEPERS:
 		var at := s + (i + 0.5) * RailLine.STEP / SLEEPERS
 		var turned := _line.basis(at)
 		var wood := Color("5b4836") if i % 2 else Color("65513d")
 		_plank(st, _line.at(at, 0.0, 0.07) - origin, turned, Vector3(2.0, 0.1, 0.36), wood)
-	for side: float in [-1.0, 1.0]:
-		var x := side * TrainFactory.GAUGE
-		var ends := []
-		for at: float in [s, s + RailLine.STEP]:
-			ends.append([_line.at(at, x - 0.07, TrainFactory.RAIL_TOP) - origin, _line.at(at, x + 0.07, TrainFactory.RAIL_TOP) - origin,
-					_line.at(at, x - 0.07, 0.0) - origin, _line.at(at, x + 0.07, 0.0) - origin])
-		var steel := Color("a9a69c")
-		MeshFactory.tri(st, ends[0][0], ends[0][1], ends[1][1], steel, under)
-		MeshFactory.tri(st, ends[0][0], ends[1][1], ends[1][0], steel, under)
-		for k in 2:
-			var inside := (_line.at(s, x) - origin)
-			MeshFactory.tri(st, ends[0][k], ends[1][k], ends[1][k + 2], steel.darkened(0.45), inside)
-			MeshFactory.tri(st, ends[0][k], ends[1][k + 2], ends[0][k + 2], steel.darkened(0.45), inside)
+	var s1 := s + RailLine.STEP
+	for side_i in 2:
+		var x := (-1.0 if side_i == 0 else 1.0) * TrainFactory.GAUGE
+		var a0 := _line.at(s, x - 0.07, TrainFactory.RAIL_TOP) - origin
+		var a1 := _line.at(s, x + 0.07, TrainFactory.RAIL_TOP) - origin
+		var a2 := _line.at(s, x - 0.07, 0.0) - origin
+		var a3 := _line.at(s, x + 0.07, 0.0) - origin
+		var b0 := _line.at(s1, x - 0.07, TrainFactory.RAIL_TOP) - origin
+		var b1 := _line.at(s1, x + 0.07, TrainFactory.RAIL_TOP) - origin
+		var b2 := _line.at(s1, x - 0.07, 0.0) - origin
+		var b3 := _line.at(s1, x + 0.07, 0.0) - origin
+		MeshFactory.tri(st, a0, a1, b1, steel, under)
+		MeshFactory.tri(st, a0, b1, b0, steel, under)
+		var inside := _line.at(s, x) - origin
+		MeshFactory.tri(st, a0, b0, b2, steel_dark, inside)
+		MeshFactory.tri(st, a0, b2, a2, steel_dark, inside)
+		MeshFactory.tri(st, a1, b1, b3, steel_dark, inside)
+		MeshFactory.tri(st, a1, b3, a3, steel_dark, inside)
 
 
 # top and the two long sides, the rest is never seen
 func _plank(st: SurfaceTool, at: Vector3, turned: Basis, size: Vector3, color: Color) -> void:
-	var half := size * 0.5
-	var top: Array[Vector3] = []
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		top.append(at + turned * Vector3(corner.x * half.x, half.y, corner.y * half.z))
-	MeshFactory.tri(st, top[0], top[1], top[2], color, at)
-	MeshFactory.tri(st, top[0], top[2], top[3], color, at)
+	var hx := size.x * 0.5
+	var hy := size.y * 0.5
+	var hz := size.z * 0.5
+	var t0 := at + turned * Vector3(-hx, hy, -hz)
+	var t1 := at + turned * Vector3(hx, hy, -hz)
+	var t2 := at + turned * Vector3(hx, hy, hz)
+	var t3 := at + turned * Vector3(-hx, hy, hz)
+	MeshFactory.tri(st, t0, t1, t2, color, at)
+	MeshFactory.tri(st, t0, t2, t3, color, at)
 	var down := Vector3.DOWN * size.y
-	MeshFactory.tri(st, top[3], top[2], top[2] + down, color.darkened(0.3), at)
-	MeshFactory.tri(st, top[3], top[2] + down, top[3] + down, color.darkened(0.3), at)
+	var side_col := color.darkened(0.3)
+	MeshFactory.tri(st, t3, t2, t2 + down, side_col, at)
+	MeshFactory.tri(st, t3, t2 + down, t3 + down, side_col, at)
 
 
 func _fence(st: SurfaceTool, s: float, origin: Vector3) -> void:
@@ -213,9 +231,25 @@ func _fence(st: SurfaceTool, s: float, origin: Vector3) -> void:
 
 
 func _row(s: float, origin: Vector3) -> Array[Vector3]:
+	var count := COLUMNS.size()
 	var points: Array[Vector3] = []
-	for x: float in COLUMNS:
-		points.append(_line.at(s, x * _narrow(x, s), _lift(x, s)) - origin)
+	points.resize(count)
+	var mix := mix_at(s)
+	var gulf_narrow := lerpf(1.0, 0.53, _gulf(mix))
+	var lift_weight := smoothstep(0.0, 1.0, mix[2])
+	var p0: int = mix[0]
+	var p1: int = mix[1]
+	for idx in count:
+		var x: float = COLUMNS[idx]
+		var nx := x * gulf_narrow if absf(x) == 5.0 else x
+		var y: float
+		if absf(x) <= WALL:
+			y = 0.0 if absf(x) <= BED else -0.12
+		elif p0 == p1:
+			y = _rise(p0, x, s)
+		else:
+			y = lerpf(_rise(p0, x, s), _rise(p1, x, s), lift_weight)
+		points[idx] = _line.at(s, nx, y) - origin
 	return points
 
 
