@@ -2,12 +2,14 @@ class_name BeatHud
 extends GameHud
 
 const POPUP_TIME := 1.1
-const GRADE_TIME := 0.45
+const GRADE_TIME := 0.55
 
 var _score: Label
 var _place: Label
 var _progress: MeterBar
 var _readings: Control
+var _receptors := HitReceptors.new()
+var _countdown: Label
 var _marchers: Label
 var _health: MeterBar
 var _streak: Label
@@ -16,6 +18,7 @@ var _grade_left := 0.0
 var _sync_text: Label
 var _sync_reading: Label
 var _hint: Label
+var _menu_hint: Label
 var _popup: Label
 var _popup_left := 0.0
 var _best: Label
@@ -25,8 +28,139 @@ var _last_score := -1
 var _last_marchers := -1
 var _last_streak := -1
 var _last_times := -1
+var _last_count := 0
 
 @onready var _game: TinBeat = owner
+@onready var _camera: Camera3D = %Camera3D
+
+
+# 2D PS1 strike-line receptor overlay pinned directly onto the 4 comb tips + live timing offset meter
+class HitReceptors extends Control:
+	const APPROACH := 0.44
+	const FLASH_TIME := 0.24
+	const GOLD := Color("fff2a6")
+
+	var game: TinBeat
+	var camera: Camera3D
+	var flash_left: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	var flash_kind: Array[StringName] = [&"", &"", &"", &""]
+	var last_off := NAN
+	var meter_left := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func trigger(column: int, kind: StringName, off: float) -> void:
+		if column >= 0 and column < 4:
+			flash_left[column] = FLASH_TIME
+			flash_kind[column] = kind
+		if is_finite(off):
+			last_off = off
+			meter_left = GRADE_TIME + 0.15
+		queue_redraw()
+
+	func clear() -> void:
+		for i in 4:
+			flash_left[i] = 0.0
+			flash_kind[i] = &""
+		last_off = NAN
+		meter_left = 0.0
+		queue_redraw()
+
+	func step(delta: float) -> void:
+		for i in 4:
+			if flash_left[i] > 0.0:
+				flash_left[i] = maxf(flash_left[i] - delta, 0.0)
+		if meter_left > 0.0:
+			meter_left = maxf(meter_left - delta, 0.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		if game == null or camera == null or game.state != TinBeat.State.PLAYING or game.phase != TinBeat.Phase.MARCHING:
+			return
+		var line := game.line
+		var tips: Array[Vector2] = []
+		for i in Drumline.COLUMNS:
+			var p := camera.unproject_position(BarrelView.tip(i)) - Vector2(0.0, GameHud.STRIP_HEIGHT)
+			tips.append(Vector2(roundf(p.x), roundf(clampf(p.y, 14.0, size.y - 36.0))))
+
+		var lane_w := absf(tips[1].x - tips[0].x) if tips.size() >= 2 else 64.0
+		var box_w := roundf(clampf(lane_w * 0.74, 34.0, 62.0))
+		var box_h := 16.0
+		var line_y := tips[0].y
+		var left_x := maxf(tips[0].x - box_w * 0.56, 3.0)
+		var right_x := minf(tips[3].x + box_w * 0.56, size.x - 3.0)
+
+		# 1. Razor-sharp horizontal PERFECT strike line straight across the comb tips
+		draw_rect(Rect2(left_x, line_y - 2.0, right_x - left_x, 5.0), Color(0.06, 0.06, 0.08, 0.75))
+		draw_rect(Rect2(left_x, line_y - 1.0, right_x - left_x, 2.0), Color(UiStyle.AMBER, 0.85))
+
+		# 2. Per-lane target sockets + converging approach brackets + PERFECT flash
+		var deltas := line.lane_deltas(APPROACH + 0.05)
+		for i in Drumline.COLUMNS:
+			var c := tips[i]
+			var rect := Rect2(c.x - box_w * 0.5, c.y - box_h * 0.5, box_w, box_h)
+			var base: Color = BeatFactory.COLORS[i]
+			var dt := deltas[i]
+			var adt := absf(dt)
+			var in_perfect := dt <= APPROACH and dt >= -line.good_at and adt <= line.perfect_at
+			var in_good := dt <= APPROACH and dt >= -line.good_at and adt <= line.good_at
+
+			# converging approach bracket collapsing flush onto the socket right at dt == 0
+			if dt > 0.0 and dt <= APPROACH:
+				var frac := clampf(dt / APPROACH, 0.0, 1.0)
+				var grow_x := roundf(frac * 12.0)
+				var grow_y := roundf(frac * 18.0)
+				var outer := Rect2(rect.position - Vector2(grow_x, grow_y), rect.size + Vector2(grow_x * 2.0, grow_y * 2.0))
+				var col := base.lerp(GOLD, (1.0 - frac) * 0.65)
+				_draw_outline(outer, Color(col, lerpf(0.95, 0.35, frac)), 2.0)
+
+			# socket backing & rim
+			var rim := GOLD if in_perfect else (base.lightened(0.28) if in_good else base.darkened(0.1))
+			var fill_alpha := 0.42 if in_perfect else (0.24 if in_good else 0.14)
+			draw_rect(rect, Color(rim, fill_alpha))
+			_draw_outline(rect.grow(1.0), Color(0.06, 0.06, 0.08, 0.85), 1.0)
+			_draw_outline(rect, rim, 2.0 if in_perfect or in_good else 1.5)
+			if in_perfect:
+				# bright center strike ticks when inside exact PERFECT window!
+				draw_rect(Rect2(rect.position.x + 2.0, c.y - 1.0, rect.size.x - 4.0, 3.0), GOLD)
+				draw_rect(Rect2(rect.position.x - 4.0, c.y - 3.0, 4.0, 7.0), GOLD)
+				draw_rect(Rect2(rect.end.x, c.y - 3.0, 4.0, 7.0), GOLD)
+
+			# hit / miss burst right on the socket
+			if flash_left[i] > 0.0:
+				var t := 1.0 - flash_left[i] / FLASH_TIME
+				var fcol := GOLD if flash_kind[i] == &"perfect" else (UiStyle.RED if flash_kind[i] in [&"miss", &"stray"] else base.lightened(0.3))
+				var burst := rect.grow(roundf(t * 9.0))
+				_draw_outline(burst, Color(fcol, (1.0 - t) * 0.95), 2.5)
+
+		# 3. Compact live EARLY | PERFECT | LATE timing meter above the grade text
+		if meter_left > 0.0 and is_finite(last_off):
+			var mw := 96.0
+			var mh := 6.0
+			var mx := roundf((size.x - mw) * 0.5)
+			var my := roundf(size.y - 35.0)
+			var bar := Rect2(mx, my, mw, mh)
+			draw_rect(bar.grow(1.0), UiStyle.BEZEL)
+			draw_rect(bar, UiStyle.RECESS)
+			var perf_frac := clampf(line.perfect_at / maxf(line.good_at, 0.001), 0.15, 0.6)
+			var pw := roundf(mw * perf_frac)
+			draw_rect(Rect2(mx + roundf((mw - pw) * 0.5), my, pw, mh), UiStyle.AMBER.darkened(0.25))
+			# dead-center hairline
+			draw_rect(Rect2(roundf(mx + mw * 0.5) - 1.0, my - 1.0, 2.0, mh + 2.0), GOLD)
+			# player's hit pip (left = early, center = perfect, right = late)
+			var norm := clampf(last_off / maxf(line.good_at, 0.001), -1.0, 1.0)
+			var px := roundf(mx + mw * (0.5 + norm * 0.46))
+			var pip_col := GOLD if absf(last_off) <= line.perfect_at else Color("a8d8ff")
+			draw_rect(Rect2(px - 2.0, my - 2.0, 4.0, mh + 4.0), UiStyle.BEZEL)
+			draw_rect(Rect2(px - 1.0, my - 1.0, 2.0, mh + 2.0), pip_col)
+
+	func _draw_outline(r: Rect2, col: Color, thick: float) -> void:
+		draw_rect(Rect2(r.position.x, r.position.y, r.size.x, thick), col)
+		draw_rect(Rect2(r.position.x, r.end.y - thick, r.size.x, thick), col)
+		draw_rect(Rect2(r.position.x, r.position.y, thick, r.size.y), col)
+		draw_rect(Rect2(r.end.x - thick, r.position.y, thick, r.size.y), col)
 
 
 func _ready() -> void:
@@ -40,6 +174,9 @@ func _ready() -> void:
 		_grade.text = text
 		_grade.add_theme_color_override("font_color", color)
 		_grade_left = GRADE_TIME)
+	_game.lane_feedback.connect(_receptors.trigger)
+	_console.language_changed.connect(_sync_menu_hint)
+	_sync_menu_hint()
 
 
 func _process(delta: float) -> void:
@@ -65,6 +202,14 @@ func _process(delta: float) -> void:
 		_streak.text = "%d  X%d" % [line.streak, times]
 	_grade_left -= delta
 	_grade.visible = _grade_left > 0.0
+	if _game.state == TinBeat.State.PLAYING and not _game.paused:
+		_receptors.step(delta)
+	var count_beat := line.count_in_beat(TinBeat.COUNT_IN) if _game.state == TinBeat.State.PLAYING and _game.phase == TinBeat.Phase.MARCHING else 0
+	_countdown.visible = count_beat > 0 and not _game.paused
+	if count_beat != _last_count:
+		_last_count = count_beat
+		if count_beat > 0:
+			_countdown.text = str(count_beat)
 	_show_sync()
 	var text := _game.advice()
 	_hint.visible = text != "" and _popup_left <= 0.0
@@ -118,6 +263,14 @@ func _build_overlay() -> void:
 	_readings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_readings.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(_readings)
+	_receptors.game = _game
+	_receptors.camera = _camera
+	_readings.add_child(_receptors)
+	_countdown = UiStyle.label("", 6, UiStyle.AMBER)
+	_countdown.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_countdown.offset_top = 54.0
+	_countdown.visible = false
+	_readings.add_child(_countdown)
 	var band := _column(_readings)
 	band.position = Vector2(7, 5)
 	band.add_theme_constant_override("separation", 3)
@@ -157,10 +310,8 @@ func _build_overlay() -> void:
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
 	_add_guide_button(menu)
-	var hint := "STRIKE THE DRUMS\nAS THE PINS ARRIVE"
-	if not OS.has_feature("mobile"):
-		hint = "D F J K STRIKE\nTHE FOUR DRUMS"
-	menu.add_child(UiStyle.label(hint, 2))
+	_menu_hint = UiStyle.label("", 2)
+	menu.add_child(_menu_hint)
 	_add_spacer(menu)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -201,12 +352,19 @@ func _high(label: Label, down: float) -> void:
 	label.offset_top = down
 
 
+func _sync_menu_hint() -> void:
+	if _menu_hint != null:
+		_menu_hint.text = Loc.t(&"beat_menu_mobile" if OS.has_feature("mobile") else &"beat_menu_desktop")
+
+
 func _pop(text: String) -> void:
 	_popup.text = text
 	_popup_left = POPUP_TIME
 
 
 func _on_state_changed(state: TinBeat.State) -> void:
+	_receptors.clear()
+	_last_count = 0
 	match state:
 		TinBeat.State.MENU:
 			_best.text = "BEST %06d" % _console.save.best_of(_game.id)

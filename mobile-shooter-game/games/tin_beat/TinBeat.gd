@@ -9,6 +9,7 @@ signal pause_changed(paused: bool)
 signal announced(text: String)
 signal noted(text: String)
 signal graded(text: String, color: Color)
+signal lane_feedback(column: int, kind: StringName, off: float)
 
 enum State { MENU, PLAYING, OVER, SYNC }
 enum Phase { MARCHING, SCATTERED }
@@ -25,7 +26,7 @@ const STEP_LENGTH := 0.62
 # how far clock and music may be apart before the clock jumps, or the music starts again
 const JUMP := 0.1
 const LOST := 0.4
-const FOLLOW := 4.0
+const FOLLOW := 10.0
 
 const GROUND := 0.7
 const PITCHES := Vector2(0.9, 0.2)
@@ -128,10 +129,10 @@ func score() -> int:
 func advice() -> String:
 	if state != State.PLAYING or phase != Phase.MARCHING or line.number() > 0:
 		return ""
-	if line.hits < 3:
-		return "STRIKE AT THE COMB"
+	if line.hits < 4:
+		return Loc.t(&"beat_hint_line")
 	if line.misses + line.hits < 12 and line.hits >= 6:
-		return "EACH SHAPE HAS ITS DRUM"
+		return Loc.t(&"beat_hint_match")
 	return ""
 
 
@@ -276,6 +277,10 @@ func _show(delta: float) -> void:
 	street.step(delta)
 	barrel.show_line(line, delta)
 	parade.show_parade(line.marchers(), line.beat_at(line.time), street.speed, delta)
+	if state == State.PLAYING and phase == Phase.MARCHING:
+		pad.set_cues(line.lane_deltas(DrumPad.APPROACH + 0.05), line.perfect_at, line.good_at)
+	else:
+		pad.clear_cues()
 	_place_camera()
 
 
@@ -315,24 +320,35 @@ func _on_verse_began(verse: Drumline.Verse) -> void:
 func _on_hit(pin: Drumline.Pin, grade: Drumline.Grade, off: float) -> void:
 	var is_perfect := grade == Drumline.Grade.PERFECT
 	barrel.flick(pin.column)
+	if state == State.PLAYING:
+		pad.flash_hit(pin.column, is_perfect)
 	vfx.spark(BarrelView.tip(pin.column) + Vector3(0, 0.25, 0.1), BeatFactory.CREAM if is_perfect else BeatFactory.COLORS[pin.column], 1.5 if is_perfect else 0.9)
 	_sound(DRUMS[pin.column])
-	graded.emit("PERFECT" if is_perfect else ("EARLY" if off < 0.0 else "LATE"), UiStyle.AMBER if is_perfect else UiStyle.INK)
+	var grade_txt := Loc.t(&"beat_perfect") if is_perfect else Loc.t(&"beat_early" if off < 0.0 else &"beat_late")
+	var grade_col := UiStyle.AMBER if is_perfect else Color("a8d8ff")
+	graded.emit(grade_txt, grade_col)
+	lane_feedback.emit(pin.column, &"perfect" if is_perfect else &"good", off)
 	if line.streak % Drumline.STREAK_STEP == 0 and line.streak <= Drumline.STREAK_STEP * (Drumline.MOST_TIMES - 1):
 		noted.emit("%d IN A ROW, X%d" % [line.streak, line.times()])
 		_sound(&"ding")
 
 
-func _on_missed(_pin: Drumline.Pin) -> void:
+func _on_missed(pin: Drumline.Pin) -> void:
+	if state == State.PLAYING:
+		pad.flash_miss(pin.column)
 	_sound(&"clank", 0.6)
 	_hurt = maxf(_hurt, 0.35)
-	graded.emit("MISSED", UiStyle.RED)
+	graded.emit(Loc.t(&"beat_missed"), UiStyle.RED)
+	lane_feedback.emit(pin.column, &"miss", NAN)
 
 
 func _on_strayed(column: int) -> void:
 	barrel.flick(column)
+	if state == State.PLAYING:
+		pad.flash_miss(column)
 	_sound(&"tock", 0.6)
-	graded.emit("NOTHING THERE", UiStyle.INK_DIM)
+	graded.emit(Loc.t(&"beat_stray"), UiStyle.INK_DIM)
+	lane_feedback.emit(column, &"stray", NAN)
 
 
 func _on_left(_count: int) -> void:

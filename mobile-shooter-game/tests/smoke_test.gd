@@ -4216,6 +4216,37 @@ func _test_beat() -> void:
 		off = maxf(off, absf(tip.x - pad.drums[i].get_global_rect().get_center().x))
 	_check(off < 14.0, "every lane ends right above its drum (%.0f px off)" % off)
 
+	# visual timing cues: count-in, lane deltas, DrumPad approach rings & BeatHud strike-line/offset meter
+	var beat_hud: BeatHud = game.get_node("%BeatHud")
+	var beat_sec := 60.0 / Drumline.bpm_of(0)
+	line.time = -3.5 * beat_sec
+	var ci_1 := line.count_in_beat(TinBeat.COUNT_IN)
+	line.time = -0.2 * beat_sec
+	var ci_4 := line.count_in_beat(TinBeat.COUNT_IN)
+	line.time = 0.1
+	var ci_0 := line.count_in_beat(TinBeat.COUNT_IN)
+	_check(ci_1 == 1 and ci_4 == 4 and ci_0 == 0, "count_in_beat counts 1..4 cleanly before beat 0 (%d, %d, %d)" % [ci_1, ci_4, ci_0])
+	_pins(line, [[0, 1.0], [2, 1.2]])
+	line.time = 0.98
+	game._show(1.0 / 60.0)
+	var deltas := line.lane_deltas()
+	_check(pad._active and is_equal_approx(deltas[0], 0.02) and is_equal_approx(deltas[2], 0.22) and deltas[1] == INF
+			and is_equal_approx(pad._deltas[0], 0.02),
+			"DrumPad receives exact per-lane arrival deltas for approach rings & PERFECT rim glow")
+	line.strike(0)
+	_check(pad._hit_flash[0] > 0.0 and pad._hit_perfect[0] and is_equal_approx(beat_hud._receptors.last_off, -0.02),
+			"PERFECT hit triggers gold DrumPad flash and plots exact timing offset on BeatHud meter")
+	var bad_beat_loc := []
+	for lang: StringName in Loc.LANGUAGES:
+		_console.set_language(lang)
+		for key: StringName in [&"beat_hint_line", &"beat_hint_match", &"beat_perfect", &"beat_early", &"beat_late", &"beat_missed", &"beat_stray", &"beat_menu_mobile", &"beat_menu_desktop"]:
+			if not PixelFont.supports(Loc.t(key)):
+				bad_beat_loc.append("%s:%s" % [lang, key])
+	_console.set_language(&"en")
+	_check(bad_beat_loc.is_empty(), "all BEAT BOXX timing labels use PixelFont in every language %s" % [bad_beat_loc])
+	await _frames(2)
+	_check_hud_in_bounds(beat_hud)
+
 	# in time, early, late, too late
 	var grades := []
 	line.hit.connect(func(_pin: Drumline.Pin, grade: Drumline.Grade, by: float) -> void: grades.append([grade, signf(by)]))
@@ -5820,6 +5851,75 @@ func _test_patch() -> void:
 		_touch(0, Vector2.ZERO, false)
 		game.step(1.0 / 60.0)
 	_check(shop.stage == TireShop.Stage.NONE, "repeating 3-button alien code beams UFO away")
+
+	# 4b. Unmistakable button guidance across EVERY regular & special state (EN + ID, even after fixed > 10)
+	shop.reset()
+	shop.is_open = false
+	shop.fixed = 20
+	var bad_patch_prompts := []
+	for lang: StringName in Loc.LANGUAGES:
+		_console.set_language(lang)
+		# regular BOLTS -> LEFT button highlighted, others dimmed
+		shop.reset()
+		shop.is_open = false
+		shop.fixed = 20
+		shop.seat(Vehicles.Kind.SEDAN, 0)
+		game.step(1.0 / 60.0)
+		if game.advice() == "" or not PixelFont.supports(game.advice()) or pad._guide_cols != [0] or pad._cue != TirePad.Cue.PRESS or pad.patch.modulate.r >= 0.9:
+			bad_patch_prompts.append("%s:BOLTS(%s)" % [lang, game.advice()])
+		# wrong tool flash highlights wrong button in red
+		_touch(0, patch_pt, true)
+		_touch(0, Vector2.ZERO, false)
+		if pad._wrong_col != 1 or pad._wrong_left <= 0.0:
+			bad_patch_prompts.append("%s:WRONG_FLASH" % lang)
+		# regular PATCH outside green vs inside green
+		shop._enter_patch()
+		shop.cursor = 0.05
+		game.step(1.0 / 60.0)
+		if pad._guide_cols != [1] or pad._cue != TirePad.Cue.TIMING_WAIT or game.advice_tone() != &"amber":
+			bad_patch_prompts.append("%s:PATCH_WAIT" % lang)
+		shop.cursor = 0.5
+		game.step(1.0 / 60.0)
+		if pad._guide_cols != [1] or pad._cue != TirePad.Cue.TIMING_NOW or game.advice_tone() != &"green" or not PixelFont.supports(game.advice()):
+			bad_patch_prompts.append("%s:PATCH_NOW" % lang)
+		# regular PUMP hold vs release in green
+		shop._enter_pump(false)
+		shop.psi = 5.0
+		game.step(1.0 / 60.0)
+		if pad._guide_cols != [2] or pad._cue != TirePad.Cue.HOLD or game.advice_tone() != &"amber":
+			bad_patch_prompts.append("%s:PUMP_HOLD" % lang)
+		shop.psi = (shop.zone_min + shop.zone_max) * 0.5
+		game.step(1.0 / 60.0)
+		if pad._guide_cols != [2] or pad._cue != TirePad.Cue.RELEASE or game.advice_tone() != &"green":
+			bad_patch_prompts.append("%s:PUMP_RELEASE" % lang)
+		# ALTERNATE switches highlighted button live between LEFT (0) and RIGHT (2)
+		shop.reset()
+		shop.is_open = false
+		shop.seat(Vehicles.Kind.PLANE, 0)
+		game.step(1.0 / 60.0)
+		var alt_left := pad._guide_cols == [0]
+		_touch(0, wrench_pt, true)
+		_touch(0, Vector2.ZERO, false)
+		game.step(1.0 / 60.0)
+		var alt_right := pad._guide_cols == [2]
+		if not (alt_left and alt_right):
+			bad_patch_prompts.append("%s:ALT(%s,%s)" % [lang, alt_left, alt_right])
+		# UFO SIMON highlights exact flashing button during demo and all 3 color-coded buttons during repeat
+		shop.reset()
+		shop.is_open = false
+		shop.seat(Vehicles.Kind.UFO, 0)
+		shop._enter_special(2)
+		game.step(1.0 / 60.0)
+		var simon_demo_ok := pad._cue == TirePad.Cue.SIMON_WATCH and pad._simon_colors and pad._guide_cols == [shop.simon_show]
+		while shop.simon_demo_left > 0.0:
+			game.step(1.0 / 60.0)
+		var simon_in_ok := pad._cue == TirePad.Cue.SIMON_INPUT and pad._simon_colors and pad._guide_cols == [0, 1, 2]
+		if not (simon_demo_ok and simon_in_ok):
+			bad_patch_prompts.append("%s:SIMON(%s,%s)" % [lang, simon_demo_ok, simon_in_ok])
+		await _frames(2)
+		_check_hud_in_bounds(game.get_node("%PatchHud"))
+	_console.set_language(&"en")
+	_check(bad_patch_prompts.is_empty(), "PATCH BOXX clearly highlights active button & prompt in every state (EN+ID) %s" % [bad_patch_prompts])
 
 	# 5. Pause freezes everything & cancels pumping
 	shop.seat(Vehicles.Kind.TRUCK, 0)

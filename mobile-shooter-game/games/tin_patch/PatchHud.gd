@@ -15,7 +15,10 @@ var _stage_label: Label
 var _gauge := StageGauge.new()
 var _stars: PipRow
 var _worth: Label
+var _hint_box: PanelContainer
 var _hint: Label
+var _hint_tone := &""
+var _menu_hint: Label
 var _popup: Label
 var _popup_left := 0.0
 var _time := 0.0
@@ -108,6 +111,16 @@ class StageGauge extends Control:
 					right_col = UiStyle.RED
 				draw_rect(Rect2(inner.position.x + 2.0, inner.position.y + 2.0, side_w, inner.size.y - 4.0), left_col)
 				draw_rect(Rect2(inner.end.x - side_w - 2.0, inner.position.y + 2.0, side_w, inner.size.y - 4.0), right_col)
+				# bold directional chevrons inside the left/right blocks so players see L <-> R immediately
+				var cy := inner.get_center().y
+				var lx := inner.position.x + 2.0 + side_w * 0.5
+				var rx := inner.end.x - 2.0 - side_w * 0.5
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(lx - 5.0, cy), Vector2(lx + 4.0, cy - 5.0), Vector2(lx + 4.0, cy + 5.0),
+				]), UiStyle.BEZEL if shop.special_expect == 0 else UiStyle.INK_DIM)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(rx + 5.0, cy), Vector2(rx - 4.0, cy - 5.0), Vector2(rx - 4.0, cy + 5.0),
+				]), UiStyle.BEZEL if shop.special_expect == 2 else UiStyle.INK_DIM)
 				var mid := Rect2(inner.position.x + side_w + 4.0, inner.position.y, inner.size.x - (side_w + 4.0) * 2.0, inner.size.y)
 				_draw_segments(mid, shop.special_done, shop.special_target, shop.lock_left > 0.0)
 			Vehicles.Action.HOLD_ZONE:
@@ -129,10 +142,11 @@ class StageGauge extends Control:
 					var cell := Rect2(lx, inner.position.y + 2.0, lamp_w, inner.size.y - 4.0)
 					var lit := shop.simon_show == i
 					var base_col: Color = palette[i]
-					draw_rect(cell, base_col.lightened(0.25) if lit else base_col.darkened(0.58))
-					if lit:
-						draw_rect(Rect2(cell.position.x, cell.position.y, cell.size.x, 2.0), UiStyle.INK)
-						draw_rect(Rect2(cell.position.x, cell.end.y - 2.0, cell.size.x, 2.0), UiStyle.INK)
+					draw_rect(cell, base_col.lightened(0.28) if lit else base_col.darkened(0.42 if shop.simon_demo_left <= 0.0 else 0.62))
+					if lit or shop.simon_demo_left <= 0.0:
+						var rim := UiStyle.INK if lit else base_col.lightened(0.15)
+						draw_rect(Rect2(cell.position.x, cell.position.y, cell.size.x, 2.0), rim)
+						draw_rect(Rect2(cell.position.x, cell.end.y - 2.0, cell.size.x, 2.0), rim)
 
 
 func _ready() -> void:
@@ -142,6 +156,8 @@ func _ready() -> void:
 	_game.pause_changed.connect(func(_paused: bool) -> void: _refresh_panels())
 	_game.announced.connect(func(text: String) -> void: if _game.state == TinPatch.State.PLAYING: _show_banner(text))
 	_game.noted.connect(_pop)
+	_console.language_changed.connect(_sync_menu_hint)
+	_sync_menu_hint()
 
 
 func _process(delta: float) -> void:
@@ -198,8 +214,11 @@ func _process(delta: float) -> void:
 		set_label(_stage_label, stage_txt)
 
 	var text := _game.advice()
-	_hint.visible = text != "" and _banner.modulate.a < 0.1
-	set_label(_hint, text)
+	var show_hint := text != "" and _banner.modulate.a < 0.1
+	_hint_box.visible = show_hint
+	if show_hint:
+		set_label(_hint, text)
+		_apply_hint_tone(_game.advice_tone())
 	_popup_left -= delta
 	_popup.visible = _popup_left > 0.0 and _banner.modulate.a < 0.1
 
@@ -262,12 +281,23 @@ func _build_overlay() -> void:
 	_worth.offset_right = -8.0
 	_readings.add_child(_worth)
 
+	_hint_box = PanelContainer.new()
+	_hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_hint_box.offset_left = 8.0
+	_hint_box.offset_right = -8.0
+	_hint_box.offset_top = -94.0
+	_hint_box.offset_bottom = -70.0
+	_hint_box.visible = false
+	_readings.add_child(_hint_box)
+
 	_hint = UiStyle.label("", 2, UiStyle.AMBER)
-	_low(_hint, -86.0)
-	_readings.add_child(_hint)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint_box.add_child(_hint)
 
 	_popup = UiStyle.label("", 2, UiStyle.AMBER)
-	_low(_popup, -106.0)
+	_low(_popup, -116.0)
 	_overlay.add_child(_popup)
 
 	_make_dim()
@@ -282,10 +312,8 @@ func _build_overlay() -> void:
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
 	_add_guide_button(menu)
-	var hint := "BOLTS > PATCH > PUMP\nPLUS WILD VISITORS!"
-	if not OS.has_feature("mobile"):
-		hint = "A:WRENCH  SPACE:PATCH\nD:PUMP  FOLLOW LEDS"
-	menu.add_child(UiStyle.label(hint, 2))
+	_menu_hint = UiStyle.label("", 2)
+	menu.add_child(_menu_hint)
 	_add_spacer(menu)
 	_add_menu_footer(menu)
 
@@ -309,6 +337,35 @@ func _build_overlay() -> void:
 func _low(label: Label, up: float) -> void:
 	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	label.offset_top = up
+
+
+func _sync_menu_hint() -> void:
+	if _menu_hint != null:
+		_menu_hint.text = Loc.t(&"patch_menu_mobile" if OS.has_feature("mobile") else &"patch_menu_desktop")
+
+
+func _apply_hint_tone(tone: StringName) -> void:
+	if _hint_tone == tone:
+		return
+	_hint_tone = tone
+	var border := UiStyle.AMBER
+	var face := UiStyle.BEZEL
+	var ink := UiStyle.AMBER
+	match tone:
+		&"green":
+			border = GREEN
+			face = GREEN.darkened(0.72)
+			ink = Color("b8ffbe")
+		&"red":
+			border = UiStyle.RED
+			face = UiStyle.RED.darkened(0.72)
+			ink = UiStyle.INK
+		&"cyan":
+			border = BLUE
+			face = BLUE.darkened(0.72)
+			ink = Color("b4e4ff")
+	_hint_box.add_theme_stylebox_override("panel", UiStyle.padded(UiStyle.block(face, border, 2, 1), 6, 3))
+	_hint.add_theme_color_override("font_color", ink)
 
 
 func _pop(text: String) -> void:

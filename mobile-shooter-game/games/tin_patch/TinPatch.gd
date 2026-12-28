@@ -36,6 +36,7 @@ var elapsed := 0.0
 var is_new_best := false
 
 var _was_pumping := false
+var _last_btn := -1
 var _lost_left := 0.0
 var _hurt := 0.0
 var _trauma := 0.0
@@ -134,37 +135,49 @@ func score() -> int:
 
 
 func advice() -> String:
-	if state != State.PLAYING or phase == Phase.DRIVING or phase == Phase.LOST:
+	if state != State.PLAYING or phase == Phase.DRIVING or phase == Phase.LOST or shop.active() == null:
 		return ""
 	if shop.overpressure_left > 0.0:
-		return "OVERREVVED!" if shop.is_special_stage() else "OVERPUMPED!"
+		return Loc.t(&"patch_overrevved" if shop.is_special_stage() else &"patch_overpumped")
 	if shop.is_special_stage():
 		match shop.special_action:
 			Vehicles.Action.TAP_LEFT:
-				return "TAP WRENCH!"
+				return Loc.t(&"patch_tap_wrench")
 			Vehicles.Action.TAP_MID:
-				return "TAP PATCH!"
+				return Loc.t(&"patch_tap_patch")
 			Vehicles.Action.TIMING:
-				return "TAP PATCH ON GREEN"
+				return Loc.t(&"patch_timing_now" if shop.is_timing_in_green() else &"patch_timing_wait")
 			Vehicles.Action.ALTERNATE:
-				return "TAP WRENCH!" if shop.special_expect == 0 else "TAP PUMP!"
+				return Loc.t(&"patch_tap_wrench" if shop.special_expect == 0 else &"patch_tap_pump")
 			Vehicles.Action.HOLD_ZONE:
-				return "RELEASE!" if shop.special_fill >= shop.special_zone_min else "HOLD PUMP!"
+				return Loc.t(&"patch_release_pump" if shop.is_hold_in_green() else &"patch_hold_pump")
 			Vehicles.Action.FILL:
-				return "TAP OR HOLD PUMP!"
+				return Loc.t(&"patch_hold_pump")
 			Vehicles.Action.SIMON:
-				return "WATCH CODE..." if shop.simon_demo_left > 0.0 else "REPEAT CODE %d/3" % (shop.special_done + 1)
-		return ""
-	if shop.fixed >= TEACH:
+				if shop.simon_demo_left > 0.0:
+					return Loc.t(&"patch_watch_lights")
+				return Loc.t(&"patch_repeat_code") % (shop.special_done + 1)
 		return ""
 	match shop.stage:
 		TireShop.Stage.BOLTS:
-			return "TAP WRENCH!"
+			return Loc.t(&"patch_tap_wrench")
 		TireShop.Stage.PATCH:
-			return "TAP PATCH ON GREEN"
+			return Loc.t(&"patch_timing_now" if shop.is_timing_in_green() else &"patch_timing_wait")
 		TireShop.Stage.PUMP:
-			return "RELEASE!" if shop.psi >= shop.zone_min else "HOLD PUMP!"
+			return Loc.t(&"patch_release_pump" if shop.is_hold_in_green() else &"patch_hold_pump")
 	return ""
+
+
+func advice_tone() -> StringName:
+	if state != State.PLAYING or phase == Phase.DRIVING or phase == Phase.LOST or shop.active() == null:
+		return &"amber"
+	if shop.overpressure_left > 0.0:
+		return &"red"
+	if shop.is_timing_in_green() or shop.is_hold_in_green():
+		return &"green"
+	if shop.is_special_stage() and shop.special_action == Vehicles.Action.SIMON:
+		return &"cyan"
+	return &"amber"
 
 
 func press_start() -> void:
@@ -265,24 +278,79 @@ func _run(delta: float) -> void:
 	bench.show_shop(shop, delta)
 	if state == State.PLAYING and (phase == Phase.WORKING or phase == Phase.PACKING):
 		pad.set_lights(shop.pad_lights())
+		_sync_pad_guide()
 	else:
 		pad.set_stage(-1)
 	_hurt = maxf(_hurt - delta * 2.4, 0.0)
 	console.set_hurt(_hurt if state == State.PLAYING else 0.0)
 
 
+func _sync_pad_guide() -> void:
+	if shop.active() == null or shop.stage == TireShop.Stage.NONE:
+		pad.clear_guide()
+		return
+	if shop.overpressure_left > 0.0:
+		pad.set_guide(TirePad.Cue.WAIT_COOLDOWN, [2], Loc.t(&"patch_tag_wait"), false)
+		return
+	if shop.is_special_stage():
+		match shop.special_action:
+			Vehicles.Action.TAP_LEFT:
+				pad.set_guide(TirePad.Cue.PRESS, [0], Loc.t(&"patch_tag_tap"), false)
+			Vehicles.Action.TAP_MID:
+				pad.set_guide(TirePad.Cue.PRESS, [1], Loc.t(&"patch_tag_tap"), false)
+			Vehicles.Action.TIMING:
+				var in_g := shop.is_timing_in_green()
+				pad.set_guide(TirePad.Cue.TIMING_NOW if in_g else TirePad.Cue.TIMING_WAIT,
+						[1], Loc.t(&"patch_tag_now" if in_g else &"patch_tag_green"), false)
+			Vehicles.Action.ALTERNATE:
+				var col := 0 if shop.special_expect == 0 else 2
+				pad.set_guide(TirePad.Cue.PRESS, [col], Loc.t(&"patch_tag_tap"), false)
+			Vehicles.Action.HOLD_ZONE:
+				var rel := shop.is_hold_in_green()
+				pad.set_guide(TirePad.Cue.RELEASE if rel else TirePad.Cue.HOLD,
+						[2], Loc.t(&"patch_tag_release" if rel else &"patch_tag_hold"), false)
+			Vehicles.Action.FILL:
+				pad.set_guide(TirePad.Cue.HOLD, [2], Loc.t(&"patch_tag_hold"), false)
+			Vehicles.Action.SIMON:
+				if shop.simon_demo_left > 0.0:
+					if shop.simon_show >= 0 and shop.simon_show < 3:
+						var step_tag := "%s %d" % [Loc.t(&"patch_tag_watch"), shop.simon_step + 1] if shop.simon_step >= 0 else Loc.t(&"patch_tag_watch")
+						pad.set_guide(TirePad.Cue.SIMON_WATCH, [shop.simon_show], step_tag, true)
+					else:
+						pad.set_guide(TirePad.Cue.SIMON_WATCH, [], "", true)
+				else:
+					pad.set_guide(TirePad.Cue.SIMON_INPUT, [0, 1, 2], Loc.t(&"patch_tag_code"), true)
+		return
+	match shop.stage:
+		TireShop.Stage.BOLTS:
+			pad.set_guide(TirePad.Cue.PRESS, [0], Loc.t(&"patch_tag_tap"), false)
+		TireShop.Stage.PATCH:
+			var in_g := shop.is_timing_in_green()
+			pad.set_guide(TirePad.Cue.TIMING_NOW if in_g else TirePad.Cue.TIMING_WAIT,
+					[1], Loc.t(&"patch_tag_now" if in_g else &"patch_tag_green"), false)
+		TireShop.Stage.PUMP:
+			var rel := shop.is_hold_in_green()
+			pad.set_guide(TirePad.Cue.RELEASE if rel else TirePad.Cue.HOLD,
+					[2], Loc.t(&"patch_tag_release" if rel else &"patch_tag_hold"), false)
+		_:
+			pad.clear_guide()
+
+
 func _on_wrench_tap() -> void:
 	if is_simulating() and (phase == Phase.WORKING or phase == Phase.PACKING):
+		_last_btn = 0
 		shop.press_wrench()
 
 
 func _on_patch_tap() -> void:
 	if is_simulating() and (phase == Phase.WORKING or phase == Phase.PACKING):
+		_last_btn = 1
 		shop.press_patch()
 
 
 func _on_pump_tap() -> void:
 	if is_simulating() and (phase == Phase.WORKING or phase == Phase.PACKING):
+		_last_btn = 2
 		shop.pump_down()
 		_was_pumping = true
 
@@ -355,12 +423,21 @@ func _on_exploded() -> void:
 	noted.emit("TOO MUCH GAS!" if shop.is_special_stage() else "BOOM! TOO MUCH AIR")
 
 
-func _on_mistook(_reason: StringName) -> void:
+func _on_mistook(reason: StringName) -> void:
 	bench.kick_error()
 	if state != State.PLAYING:
 		return
 	_trauma = maxf(_trauma, 0.45)
 	_sound(&"clatter", 1.15)
+	if reason == &"wrong_tool":
+		pad.flash_wrong(_last_btn)
+		match shop.expected_button():
+			0:
+				noted.emit(Loc.t(&"patch_use_wrench"))
+			1:
+				noted.emit(Loc.t(&"patch_use_patch"))
+			2:
+				noted.emit(Loc.t(&"patch_use_pump"))
 
 
 func _on_finished(c: TireShop.Customer, gained: int, is_perfect: bool, speed_tip: bool) -> void:

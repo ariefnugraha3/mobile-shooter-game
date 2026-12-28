@@ -144,6 +144,35 @@ func number() -> int:
 	return maxi(_began, 0)
 
 
+# seconds until the nearest un-struck pin arrives in each lane (INF when none close)
+func lane_deltas(horizon := 1.0) -> Array[float]:
+	var out: Array[float] = [INF, INF, INF, INF]
+	var remaining := COLUMNS
+	for pin in pins:
+		if pin.is_done:
+			continue
+		var dt := pin.time - time
+		if dt > horizon:
+			break
+		if dt >= -good_at and out[pin.column] == INF:
+			out[pin.column] = dt
+			remaining -= 1
+			if remaining == 0:
+				break
+	return out
+
+
+# 1..4 during the 4-beat count-in before verse 0 begins, or 0 outside count-in
+func count_in_beat(beats := 4) -> int:
+	if time >= 0.0:
+		return 0
+	var beat_sec := 60.0 / bpm_of(0)
+	var from := -beats * beat_sec
+	if time < from:
+		return 0
+	return clampi(int(floorf((time - from) / beat_sec)) + 1, 1, beats)
+
+
 # writes the next verse as long as there is less than one to go
 func write() -> void:
 	while verses.is_empty() or verses[-1].from < time + 2.0:

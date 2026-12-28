@@ -59,6 +59,7 @@ func show_line(line: Drumline, delta: float) -> void:
 	var beat := line.beat_at(line.time)
 	_barrel.rotation.x = fposmod(beat * TURN - COMB, TAU)
 	var used := 0
+	var primes: Array[float] = [0.0, 0.0, 0.0, 0.0]
 	for pin in line.pins:
 		var ahead := pin.beat - beat
 		if ahead > AHEAD or used == PINS:
@@ -75,10 +76,20 @@ func show_line(line: Drumline, delta: float) -> void:
 		if pin.is_done:
 			# struck ones sink into the barrel, missed ones hang on by a thread
 			size = maxf(1.0 - (line.time - pin.time) / POP, 0.05) if pin.is_hit else 0.6
+		else:
+			var dt := pin.time - line.time
+			var adt := absf(dt)
+			if adt <= line.perfect_at:
+				# swell crisply right on the PERFECT bullseye
+				size = 1.26
+			elif adt <= line.good_at:
+				size = lerpf(1.22, 1.04, (adt - line.perfect_at) / maxf(line.good_at - line.perfect_at, 0.001))
+			if dt >= -line.perfect_at and dt <= 0.16:
+				primes[pin.column] = maxf(primes[pin.column], clampf(1.0 - maxf(dt, 0.0) / 0.16, 0.0, 1.0))
 		node.basis = Basis(Vector3.RIGHT, PI * 0.5 - angle) * Basis.from_scale(Vector3(size, size, size))
 		node.position = Vector3(column_x(pin.column), 0, 0) + out * BeatFactory.RADIUS
 	for i in range(used, PINS):
 		_pins[i].visible = false
 	for column in Drumline.COLUMNS:
 		_flicks[column] = maxf(_flicks[column] - delta * 7.0, 0.0)
-		_teeth[column].rotation.x = _flicks[column] * 0.3
+		_teeth[column].rotation.x = _flicks[column] * 0.32 - primes[column] * 0.06

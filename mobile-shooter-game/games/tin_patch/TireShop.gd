@@ -105,6 +105,7 @@ var special_label := ""
 var special_verb := ""
 var simon_seq: Array[int] = []
 var simon_show := -1
+var simon_step := -1
 var simon_demo_left := 0.0
 
 # difficulty scales
@@ -176,6 +177,7 @@ func reset(cap := 0) -> void:
 	special_verb = ""
 	simon_seq.clear()
 	simon_show = -1
+	simon_step = -1
 	simon_demo_left = 0.0
 	_simon_last_step = -1
 	_spawn_left = 0.45
@@ -202,6 +204,50 @@ func worth() -> float:
 
 func psi_ratio() -> float:
 	return clampf(psi / MAX_PSI, 0.0, 1.0)
+
+
+func is_timing_in_green() -> bool:
+	if freeze_left > 0.0:
+		return false
+	if stage == Stage.PATCH or (is_special_stage() and special_action == Vehicles.Action.TIMING):
+		return absf(cursor - 0.5) <= green_half
+	return false
+
+
+func is_hold_in_green() -> bool:
+	if overpressure_left > 0.0:
+		return false
+	if stage == Stage.PUMP:
+		return psi >= zone_min and psi <= zone_max + OVERPRESSURE_TOL
+	if is_special_stage() and special_action == Vehicles.Action.HOLD_ZONE:
+		return special_fill >= special_zone_min and special_fill <= special_zone_max + HOLD_ZONE_TOL
+	return false
+
+
+# returns the single expected button index (0=WRENCH, 1=PATCH, 2=PUMP), or -1 if multi/none
+func expected_button() -> int:
+	if active() == null or stage == Stage.NONE:
+		return -1
+	match stage:
+		Stage.BOLTS:
+			return 0
+		Stage.PATCH:
+			return 1
+		Stage.PUMP:
+			return 2
+		Stage.SPECIAL_1, Stage.SPECIAL_2:
+			match special_action:
+				Vehicles.Action.TAP_LEFT:
+					return 0
+				Vehicles.Action.TAP_MID, Vehicles.Action.TIMING:
+					return 1
+				Vehicles.Action.ALTERNATE:
+					return special_expect
+				Vehicles.Action.HOLD_ZONE, Vehicles.Action.FILL:
+					return 2
+				Vehicles.Action.SIMON:
+					return simon_show if simon_demo_left > 0.0 else -1
+	return -1
 
 
 # returns the desired TirePad LED state array [left, mid, right]
@@ -475,6 +521,7 @@ func _step_special(delta: float) -> void:
 				simon_demo_left = maxf(simon_demo_left - delta, 0.0)
 				if simon_demo_left <= 0.0:
 					simon_show = -1
+					simon_step = -1
 					_simon_last_step = -1
 				else:
 					var elapsed := total - simon_demo_left
@@ -482,8 +529,10 @@ func _step_special(delta: float) -> void:
 					var within := fmod(elapsed, SIMON_STEP_TIME)
 					if within > SIMON_STEP_TIME - SIMON_GAP_TIME:
 						simon_show = -1
+						simon_step = -1
 					else:
 						simon_show = simon_seq[idx]
+						simon_step = idx
 						if idx != _simon_last_step:
 							_simon_last_step = idx
 							simon_ping.emit(simon_show)
@@ -640,6 +689,7 @@ func _enter_special(which: int) -> void:
 	lock_left = 0.0
 	simon_seq.clear()
 	simon_show = -1
+	simon_step = -1
 	simon_demo_left = 0.0
 	_simon_last_step = -1
 
@@ -676,6 +726,7 @@ func _enter_special(which: int) -> void:
 func _start_simon_demo() -> void:
 	simon_demo_left = SIMON_STEP_TIME * simon_seq.size()
 	simon_show = simon_seq[0] if not simon_seq.is_empty() else -1
+	simon_step = 0 if simon_show >= 0 else -1
 	_simon_last_step = 0
 	if simon_show >= 0:
 		simon_ping.emit(simon_show)
