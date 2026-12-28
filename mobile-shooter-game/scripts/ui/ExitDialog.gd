@@ -109,6 +109,18 @@ func move(step: int) -> void:
 	_refresh_focus()
 
 
+# LEFT always targets STAY (0), RIGHT always targets EXIT (1) without accidentally wrapping onto EXIT
+func select_side(dir_x: int) -> void:
+	if not visible or dir_x == 0:
+		return
+	var next := clampi(_selected + signi(dir_x), 0, 1)
+	if next == _selected:
+		return
+	_selected = next
+	_console.audio.play(&"move")
+	_refresh_focus()
+
+
 func activate() -> void:
 	if not visible:
 		return
@@ -137,10 +149,14 @@ func _input(event: InputEvent) -> void:
 			match (event as InputEventKey).physical_keycode:
 				KEY_ESCAPE, KEY_BACKSPACE, KEY_BACK:
 					close()
-				KEY_UP, KEY_W, KEY_LEFT, KEY_A:
+				KEY_UP, KEY_W:
 					move(-1)
-				KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D:
+				KEY_DOWN, KEY_S:
 					move(1)
+				KEY_LEFT, KEY_A:
+					select_side(-1)
+				KEY_RIGHT, KEY_D:
+					select_side(1)
 				KEY_ENTER, KEY_SPACE:
 					activate()
 		get_viewport().set_input_as_handled()

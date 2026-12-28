@@ -124,9 +124,9 @@ func _input(event: InputEvent) -> void:
 	match (event as InputEventKey).physical_keycode:
 		KEY_ESCAPE, KEY_BACKSPACE:
 			close()
-		KEY_UP, KEY_W:
+		KEY_UP, KEY_W, KEY_LEFT, KEY_A:
 			move(-1)
-		KEY_DOWN, KEY_S:
+		KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D:
 			move(1)
 		KEY_ENTER, KEY_SPACE:
 			confirm()

@@ -296,6 +296,8 @@ func _add_menu_footer(panel: BoxContainer) -> HBoxContainer:
 
 
 func _add_sound_button(panel: BoxContainer) -> TapButton:
+	if _sound_buttons.is_empty() and not _console.sound_changed.is_connected(_refresh_sound):
+		_console.sound_changed.connect(_refresh_sound)
 	var button := _add_small_button(panel, "", _toggle_sound)
 	_sound_buttons.append(button)
 	_refresh_sound()

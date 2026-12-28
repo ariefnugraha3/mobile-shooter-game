@@ -11,6 +11,7 @@ const SocketShader := preload("res://shaders/socket.gdshader")
 
 var direction := Vector2i.ZERO
 var touch_index := -1
+var read_keys := true
 
 var _touched := Vector2i.ZERO
 var _tilt := Vector2.ZERO
@@ -32,10 +33,11 @@ func _init() -> void:
 
 
 func _process(delta: float) -> void:
-	var keys := Vector2i(
-			int(ControlPad.axis(KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT)),
-			int(ControlPad.axis(KEY_W, KEY_UP, KEY_S, KEY_DOWN)))
-	_point(keys if _touched == Vector2i.ZERO else _touched)
+	if read_keys:
+		var keys := Vector2i(
+				int(ControlPad.axis(KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT)),
+				int(ControlPad.axis(KEY_W, KEY_UP, KEY_S, KEY_DOWN)))
+		_point(keys if _touched == Vector2i.ZERO else _touched)
 	if _tilt != Vector2(direction):
 		_tilt = _tilt.move_toward(direction, delta * PadButton.TRAVEL_SPEED)
 		(_cross.material as ShaderMaterial).set_shader_parameter(&"tilt", _tilt)

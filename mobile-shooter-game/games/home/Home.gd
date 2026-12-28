@@ -10,8 +10,8 @@ signal settings_changed
 
 enum SettingsPage { NONE, LIST, REMOVE_ADS, PRIVACY, CREDITS }
 
-const SETTINGS_COUNT := 7
-const CREDITS_PAGES := 4
+const SETTINGS_COUNT := ConsoleSettings.HOME_COUNT
+const CREDITS_PAGES := ConsoleSettings.CREDITS_PAGES
 const BOOT_TIME := 1.7
 const LAUNCH_TIME := 0.42
 const FOV := 20.0
@@ -35,12 +35,18 @@ static var games: Array[Dictionary] = Cartridges.GAMES
 
 var index := 0
 var is_booting := false
-var settings_page := SettingsPage.NONE
-var settings_index := 0
-var credits_page := 0
+var settings_page: int:
+	get:
+		return int(console._settings.page) if console != null and console._settings != null else SettingsPage.NONE
+var settings_index: int:
+	get:
+		return console._settings.selected if console != null and console._settings != null else 0
+var credits_page: int:
+	get:
+		return console._settings.credits_page if console != null and console._settings != null else 0
 var is_settings_open: bool:
 	get:
-		return settings_page != SettingsPage.NONE
+		return console != null and console._settings != null and console._settings.is_open()
 
 var _column := 0
 var _is_launching := false
@@ -79,8 +85,6 @@ func _ready() -> void:
 	_shelf.chosen = index
 	_shelf.settle()
 	pad.start.tapped.connect(_on_start_button)
-	pad.ok.tapped.connect(settings_ok)
-	pad.back.tapped.connect(settings_back)
 	pad.cross.tapped.connect(_on_cross)
 	console.picture.size_changed.connect(_fit_camera)
 	_hud.resized.connect(_fit_camera)
@@ -132,19 +136,17 @@ func is_launching() -> bool:
 	return _is_launching
 
 
-# top shell pill on the main menu is SETTINGS (or skips boot splash)
+# top shell pill on the main menu opens global SETTINGS (or skips boot splash)
 func press_start() -> void:
 	if is_booting:
 		_finish_boot()
-	elif is_settings_open:
-		close_settings()
 	else:
-		open_settings()
+		console.press_settings()
 
 
 func go_back() -> bool:
 	if is_settings_open:
-		settings_back()
+		console._settings.back()
 		return true
 	return false
 
@@ -154,109 +156,31 @@ func open_settings() -> void:
 		return
 	_finger = NOBODY
 	_is_dragging = false
-	settings_page = SettingsPage.LIST
-	settings_index = 0
-	console.audio.play(&"latch", 1.15)
-	pad.set_mode(ButtonPad.Mode.SETTINGS)
-	settings_changed.emit()
+	console.open_settings()
 
 
 func close_settings() -> void:
-	if not is_settings_open:
-		return
-	settings_page = SettingsPage.NONE
-	console.audio.play(&"latch", 0.9)
-	pad.set_mode(ButtonPad.Mode.SHELF)
-	settings_changed.emit()
+	console.close_settings()
 
 
 func select_setting(row: int) -> void:
-	if settings_page != SettingsPage.LIST:
-		return
-	settings_index = clampi(row, 0, SETTINGS_COUNT - 1)
-	settings_ok()
+	console._settings.select_row(row)
 
 
 func settings_ok() -> void:
-	match settings_page:
-		SettingsPage.LIST:
-			match settings_index:
-				0:
-					_hud.toggle_sound()
-					console.audio.play(&"move")
-					settings_changed.emit()
-				1:
-					(console.owner as ConsoleLayout).next_skin()
-					settings_changed.emit()
-				2:
-					console.next_language()
-					console.audio.play(&"move")
-					settings_changed.emit()
-				3:
-					if console.shop.is_owned:
-						console.audio.play(&"move")
-						return
-					settings_page = SettingsPage.REMOVE_ADS
-					console.audio.play(&"move")
-					settings_changed.emit()
-				4:
-					settings_page = SettingsPage.PRIVACY
-					console.audio.play(&"move")
-					settings_changed.emit()
-				5:
-					credits_page = 0
-					settings_page = SettingsPage.CREDITS
-					console.audio.play(&"move")
-					settings_changed.emit()
-				6:
-					console.next_quality()
-					console.audio.play(&"move")
-					settings_changed.emit()
-		SettingsPage.REMOVE_ADS:
-			if not console.shop.is_owned:
-				console.shop.buy()
-		SettingsPage.PRIVACY:
-			if ShopConfig.PRIVACY_URL != "":
-				open_privacy_url()
-			else:
-				settings_page = SettingsPage.LIST
-				console.audio.play(&"move")
-				settings_changed.emit()
-		SettingsPage.CREDITS:
-			if credits_page < CREDITS_PAGES - 1:
-				step_credits(1)
-			else:
-				settings_page = SettingsPage.LIST
-				console.audio.play(&"move")
-				settings_changed.emit()
+	console._settings.confirm()
 
 
 func settings_back() -> void:
-	match settings_page:
-		SettingsPage.REMOVE_ADS, SettingsPage.PRIVACY, SettingsPage.CREDITS:
-			settings_page = SettingsPage.LIST
-			console.audio.play(&"move")
-			settings_changed.emit()
-		SettingsPage.LIST:
-			close_settings()
+	console._settings.back()
 
 
 func step_credits(by: int) -> void:
-	if settings_page != SettingsPage.CREDITS:
-		return
-	var next := clampi(credits_page + by, 0, CREDITS_PAGES - 1)
-	if next == credits_page:
-		return
-	credits_page = next
-	console.audio.play(&"move")
-	settings_changed.emit()
+	console._settings.step_credits(by)
 
 
 func open_privacy_url() -> void:
-	if ShopConfig.PRIVACY_URL == "":
-		return
-	console.audio.play(&"move")
-	OS.shell_open(ShopConfig.PRIVACY_URL)
+	console._settings.open_privacy_url()
 
 
 func suspend() -> void:
@@ -353,27 +277,10 @@ func _on_start_button() -> void:
 func _on_cross(by: Vector2i) -> void:
 	if not is_settings_open:
 		move(by)
-		return
-	if settings_page == SettingsPage.CREDITS:
-		if by.x != 0:
-			step_credits(by.x)
-		return
-	if settings_page != SettingsPage.LIST:
-		return
-	if by.y != 0:
-		settings_index = posmod(settings_index + by.y, SETTINGS_COUNT)
-		console.audio.play(&"move")
-		settings_changed.emit()
-	elif by.x != 0 and settings_index in [0, 1, 2, 6]:
-		settings_ok()
 
 
 func _on_shop_changed() -> void:
 	_lock()
-	if settings_page == SettingsPage.REMOVE_ADS and console.shop.is_owned:
-		settings_page = SettingsPage.LIST
-	if is_settings_open:
-		settings_changed.emit()
 
 
 func _lock() -> void:

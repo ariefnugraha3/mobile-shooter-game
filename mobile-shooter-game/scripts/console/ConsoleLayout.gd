@@ -24,7 +24,7 @@ func _ready() -> void:
 	%Brand.add_theme_font_override("font", UiStyle.print_font(0.08, 2))
 	var start_print: Label = %StartPill.get_node("Print")
 	start_print.add_theme_font_override("font", UiStyle.print_font(0.0, 1))
-	%StartPill.tapped.connect(_console.press_start)
+	%StartPill.tapped.connect(_console.press_settings)
 	_console.pad_changed.connect(func() -> void:
 		_console.pad.paint(skin)
 		if _console.menu_pad != null:
@@ -72,8 +72,7 @@ func apply_skin(index: int) -> void:
 
 
 func _refresh_pill() -> void:
-	var is_home := _console.cartridge == null or _console.cartridge.id == Cartridges.HOME
-	(%StartPill.get_node("Print") as Label).text = Loc.t(&"pill_settings") if is_home else Loc.t(&"pill_start")
+	(%StartPill.get_node("Print") as Label).text = Loc.t(&"pill_settings")
 
 
 func _arrange_pill() -> void:

@@ -95,105 +95,110 @@ func _test_console() -> void:
 	_touch(2, Vector2.ZERO, false)
 	_check(pad.cross.direction == Vector2i.ZERO, "and lifting it lets go")
 
-	# open settings via top pill: pad switches to OK and BACK
+	# open global settings via top pill: deck animates to 4-way MenuPad (OK + CANCEL)
 	_main.get_node("%StartPill").tapped.emit()
-	await _frames(20)
-	_check(home.is_settings_open and pad.mode == ButtonPad.Mode.SETTINGS and pad.ok.visible and pad.back.visible and not pad.start.visible,
-			"SETTINGS pill opens settings and switches controller to OK and BACK")
+	await _frames(25)
+	var mpad: MenuPad = _console.menu_pad
+	var settings: ConsoleSettings = _console._settings
+	var mcross := mpad.cross.get_global_rect()
+	_check(home.is_settings_open and settings.visible and _console.is_menu_pad_active() and mpad.is_processing_input(),
+			"SETTINGS pill opens global settings and switches controller to 4-way MenuPad")
 	# row 0: Sound toggle via OK (touch & mouse)
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(_console.save.muted, "OK on Sound switches sound off")
-	_click(pad.ok.get_global_rect().get_center(), true)
-	_click(pad.ok.get_global_rect().get_center(), false)
-	_check(not _console.save.muted and not pad.ok.is_held, "a mouse works on OK too")
+	_click(mpad.ok.get_global_rect().get_center(), true)
+	_click(mpad.ok.get_global_rect().get_center(), false)
+	_check(not _console.save.muted and not mpad.ok.is_held, "a mouse works on OK too")
 	# row 1: Skin switch via OK
-	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2(mcross.get_center().x, mcross.end.y - 20.0), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_index == 1, "down moves to Skin")
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(_console.save.skin == 1 and SaveData.new(_save_path).skin == 1, "OK cycles console skin and saves it")
 	(_main as ConsoleLayout).apply_skin(0)
 	_console.save.skin = 0
 	_console.save.write()
 	# row 2: Language toggle (EN -> ID -> EN) + localized controller labels (except START)
-	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_touch(2, Vector2(mcross.get_center().x, mcross.end.y - 20.0), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_index == 2, "down moves to Language")
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(Loc.current == &"id" and SaveData.new(_save_path).language == &"id", "OK switches language to Indonesian and saves it")
-	_check(pill_label.text == "SETELAN" and pad.back._letter.text == "BALIK" and pad.start._letter.text == "START",
+	_check(pill_label.text == "SETELAN" and mpad.cancel._letter.text == "BATAL" and pad.start._letter.text == "START",
 			"controller labels switch to Indonesian while START stays START")
-	# verify settings pages (including privacy and all 4 credits/license pages) fit smallest picture in both languages
+	# verify settings pages (Home 7-row + In-Game 8-row, Privacy, and all 4 Credits/License pages) fit smallest picture in both languages
 	var bad_settings := []
-	var home_hud: HomeHud = home.get_node("%HomeHud")
 	for lang: StringName in Loc.LANGUAGES:
 		_console.set_language(lang)
-		for page in [Home.SettingsPage.LIST, Home.SettingsPage.REMOVE_ADS, Home.SettingsPage.PRIVACY, Home.SettingsPage.CREDITS]:
-			var sub_count := Home.CREDITS_PAGES if page == Home.SettingsPage.CREDITS else 1
-			for sub in sub_count:
-				home.settings_page = page
-				home.credits_page = sub
-				home.settings_changed.emit()
-				var card_need := home_hud._settings_card.get_combined_minimum_size()
-				if card_need.x > PsxScreen.HUD_SIZE.x or card_need.y > PsxScreen.HUD_SIZE.y:
-					bad_settings.append("%s p%d.%d %s" % [lang, page, sub, card_need])
-				for control: Control in home_hud._settings_card.find_children("*", "Control", true, false):
-					if control.visible and (control is Label or control is Button) and not PixelFont.supports(control.text):
-						bad_settings.append("%s p%d.%d glyph:%s" % [lang, page, sub, control.text])
+		for in_game_mode: bool in [false, true]:
+			settings.in_game = in_game_mode
+			for page in [ConsoleSettings.Page.LIST, ConsoleSettings.Page.REMOVE_ADS, ConsoleSettings.Page.PRIVACY, ConsoleSettings.Page.CREDITS]:
+				var sub_count := ConsoleSettings.CREDITS_PAGES if page == ConsoleSettings.Page.CREDITS else 1
+				for sub in sub_count:
+					settings.page = page
+					settings.credits_page = sub
+					settings.refresh()
+					var card_need := settings._card.get_combined_minimum_size()
+					if card_need.x > PsxScreen.HUD_SIZE.x or card_need.y > PsxScreen.HUD_SIZE.y:
+						bad_settings.append("%s g=%s p%d.%d %s" % [lang, in_game_mode, page, sub, card_need])
+					for control: Control in settings._card.find_children("*", "Control", true, false):
+						if control.visible and (control is Label or control is Button) and not PixelFont.supports(control.text):
+							bad_settings.append("%s g=%s p%d.%d glyph:%s" % [lang, in_game_mode, page, sub, control.text])
 	_console.set_language(&"en")
-	home.settings_page = Home.SettingsPage.LIST
-	home.credits_page = 0
-	home.settings_index = 2
-	home.settings_changed.emit()
+	settings.in_game = false
+	settings.page = ConsoleSettings.Page.LIST
+	settings.credits_page = 0
+	settings.selected = 2
+	settings.refresh()
 	_check(bad_settings.is_empty(), "all settings pages fit in every language %s" % [bad_settings])
-	# row 3: Remove Ads confirmation + BACK
-	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	# row 3: Remove Ads confirmation + CANCEL
+	_touch(2, Vector2(mcross.get_center().x, mcross.end.y - 20.0), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_index == 3, "down moves to Remove Ads")
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_page == Home.SettingsPage.REMOVE_ADS, "OK opens Remove Ads confirmation")
-	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, mpad.cancel.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
-	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Remove Ads back to settings")
-	# row 4: Privacy + BACK
-	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_check(home.settings_page == Home.SettingsPage.LIST, "CANCEL leaves Remove Ads back to settings")
+	# row 4: Privacy + CANCEL
+	_touch(2, Vector2(mcross.get_center().x, mcross.end.y - 20.0), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_index == 4, "down moves to Privacy")
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_page == Home.SettingsPage.PRIVACY, "OK opens Privacy Policy")
-	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, mpad.cancel.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
-	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Privacy back to settings")
-	# row 5: Credits + MIT Licenses pagination + BACK
-	_touch(2, Vector2(cross.get_center().x, cross.end.y - 20.0), true)
+	_check(home.settings_page == Home.SettingsPage.LIST, "CANCEL leaves Privacy back to settings")
+	# row 5: Credits + MIT Licenses pagination + CANCEL
+	_touch(2, Vector2(mcross.get_center().x, mcross.end.y - 20.0), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_index == 5, "down moves to Credits")
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_page == Home.SettingsPage.CREDITS and home.credits_page == 0, "OK opens Credits page 1")
-	_touch(2, pad.ok.get_global_rect().get_center(), true)
+	_touch(2, mpad.ok.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.settings_page == Home.SettingsPage.CREDITS and home.credits_page == 1, "OK flips to Godot MIT License")
-	_touch(2, Vector2(cross.end.x - 20.0, cross.get_center().y), true)
+	_touch(2, Vector2(mcross.end.x - 20.0, mcross.get_center().y), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.credits_page == 2, "right on the cross flips to MIT notice")
-	_touch(2, Vector2(cross.position.x + 20.0, cross.get_center().y), true)
+	_touch(2, Vector2(mcross.position.x + 20.0, mcross.get_center().y), true)
 	_touch(2, Vector2.ZERO, false)
 	_check(home.credits_page == 1, "left on the cross flips back")
-	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_touch(2, mpad.cancel.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
-	_check(home.settings_page == Home.SettingsPage.LIST, "BACK leaves Credits back to settings")
-	# BACK exits settings to game shelf and restores big START button
-	_touch(2, pad.back.get_global_rect().get_center(), true)
+	_check(home.settings_page == Home.SettingsPage.LIST, "CANCEL leaves Credits back to settings")
+	# CANCEL exits settings to game shelf and restores big START button
+	_touch(2, mpad.cancel.get_global_rect().get_center(), true)
 	_touch(2, Vector2.ZERO, false)
-	await _frames(20)
-	_check(not home.is_settings_open and pad.mode == ButtonPad.Mode.SHELF and pad.start.visible,
-			"BACK returns to game shelf with the big START button")
+	await _frames(25)
+	_check(not home.is_settings_open and not _console.is_menu_pad_active() and pad.mode == ButtonPad.Mode.SHELF and pad.start.visible,
+			"CANCEL returns to game shelf with the big START button")
 
 	var shutter: DeckShutter = _main.get_node("%DeckShutter")
 	_check(not shutter.visible, "the mechanical shutter rests hidden when idle")
@@ -211,7 +216,7 @@ func _test_console() -> void:
 			await process_frame
 			saw_closed = saw_closed or shutter.is_closed
 		_check(_console.cartridge.id == game.id and not _console.is_swapping, "START plays %s" % game.title)
-		_check(pill_label.text == "START", "top pill reads START inside %s" % game.title)
+		_check(pill_label.text == "SETTINGS", "top pill always reads SETTINGS inside %s" % game.title)
 		_check(saw_closed and not shutter.visible, "%s swapped behind the mechanical shutter" % game.title)
 		var hud: GameHud = _find_hud(_console.cartridge)
 		_check(hud != null, "%s has a GameHud" % game.title)
@@ -298,12 +303,12 @@ func _test_console() -> void:
 								bad_guides.append("%s %s font:%s" % [game.title, lang, control.text])
 	guide.close()
 	_check(bad_guides.is_empty(), "every game tutorial fits the smallest picture in every language %s" % [bad_guides])
-	# verify game pad labels localize while START stays START
+	# verify game pad labels and SETTINGS pill localize to Indonesian
 	_console.set_language(&"id")
 	await _insert(&"tin_platoon")
 	var id_pad: TwinStickPad = _console.pad
-	_check(id_pad.left._caption.text == "GERAK" and id_pad.right._caption.text == "BIDIK / TEMBAK" and pill_label.text == "START",
-			"game pad labels localize to Indonesian while START stays START")
+	_check(id_pad.left._caption.text == "GERAK" and id_pad.right._caption.text == "BIDIK / TEMBAK" and pill_label.text == "SETELAN",
+			"game pad labels and SETTINGS pill localize to Indonesian")
 	_console.set_language(&"en")
 	await _insert(Cartridges.HOME)
 
@@ -833,7 +838,7 @@ func _test_rally() -> void:
 	var at := race.distance
 	await _physics(10)
 	_check(race.distance == at and not race.audio._loops[&"engine"].playing, "pause stops the car and the engine sound")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not race.paused, "START resumes")
 	race.time_left = 0.01
 	race.speed = 20.0
@@ -1036,7 +1041,7 @@ func _test_cargo() -> void:
 	await _physics(60)
 	_check(state == [game.tilt, game.trolley, game._time_left, game.coast.distance], "pause holds ship, crane and clock")
 	pad.lever.value = 0.0
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 
 	for i in TinCargo.MAX_BUOYS:
@@ -1219,7 +1224,7 @@ func _test_angler() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [game.tussle.line, game.tussle.tension, game.fish.position, game.elapsed], "pause holds fish and line")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	game.step(1.0 / 60.0)
 	_check(not game.paused and game.crank < 0.5, "START resumes and forgets what was turned meanwhile")
 
@@ -1509,7 +1514,7 @@ func _test_express() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [game.s, game.speed, game.time_left, game.elapsed], "pause holds train and clock")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 
 	for is_heard: bool in [true, false]:
@@ -1567,7 +1572,7 @@ func _test_express() -> void:
 			break
 	_check(game.state == TinExpress.State.OVER and game.speed == 0.0, "out of time the train rolls to a stop")
 	_check(SaveData.new(_save_path).best_of(&"tin_express") == game.score() and game.score() > 0, "the high score is saved")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(game.state == TinExpress.State.PLAYING and game.points == 0 and game.train.wagons == 1, "START begins again")
 	game.set_physics_process(true)
 
@@ -1764,8 +1769,9 @@ func _test_signal() -> void:
 	before = pad.sides()
 	_touch(1, _main.get_node("%StartPill").get_global_rect().get_center(), true)
 	_touch(1, Vector2.ZERO, false)
-	_check(pad.sides() == before, "START does not throw one")
-	game.set_paused(false)
+	_check(pad.sides() == before and _console._settings.visible, "SETTINGS pill opens settings without throwing a switch")
+	_console.close_settings()
+	await _frames(2)
 	for keys: Array in [[KEY_1, 0], [KEY_J, 2]]:
 		_press_key(keys[0], true)
 		await _frames(3)
@@ -1830,7 +1836,7 @@ func _test_signal() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [game.traffic.cuts[0].run, game.elapsed, pad.sides()], "pause holds everything, the levers stay where they are")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 
 	_clear_yard(game)
@@ -1850,7 +1856,7 @@ func _test_signal() -> void:
 	_check(game.phase == TinSignal.Phase.LOST and game.state == TinSignal.State.PLAYING, "after the third mistake the crash can still be seen")
 	_until(game, func() -> bool: return game.state == TinSignal.State.OVER)
 	_check(game.state == TinSignal.State.OVER and SaveData.new(_save_path).best_of(&"tin_signal") == game.score() and game.score() > 0, "then it is over and the high score is saved")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(game.state == TinSignal.State.PLAYING and game.points == 0 and game.lamps == TinSignal.LAMPS and game.traffic.plan.siding_count == 2 and pad.active_count == 1,
 			"START after game over resets back to 2 branches and 1 switch")
 	game.set_physics_process(true)
@@ -2166,11 +2172,11 @@ func _test_multitouch() -> void:
 			and button.grow(start.touch_margin).end.y <= socket.position.y,
 			"StartPill sits above its stick without reaching into it")
 	_touch(5, start.get_global_rect().get_center() + Vector2(0, 24), true)
-	_check(_game.paused, "START pauses, near misses included")
-	_check(left.touch_index < 0 and right.touch_index < 0, "START does not grab a stick")
+	_check(_console._settings.visible and _console.is_held(), "SETTINGS pill opens global settings and holds gameplay, near misses included")
+	_check(left.touch_index < 0 and right.touch_index < 0, "SETTINGS pill does not grab a stick")
 	_touch(5, Vector2.ZERO, false)
 	_touch(5, start.get_global_rect().get_center(), true)
-	_check(not _game.paused, "START resumes")
+	_check(not _console._settings.visible and not _console.is_held(), "tapping SETTINGS again closes it and resumes")
 	_touch(5, Vector2.ZERO, false)
 	(_main as ConsoleLayout).next_skin()
 	_check(SaveData.new(_save_path).skin == 1, "cycling the shell changes it and saves it")
@@ -2191,7 +2197,10 @@ func _test_desktop() -> void:
 	_click(pill.get_global_rect().get_center(), true)
 	_click(pill.get_global_rect().get_center(), false)
 	stray.free()
-	_check(_game.state == TinPlatoon.State.PLAYING and not _game.paused, "clicking the START pill starts a run")
+	_check(_console._settings.visible and _console.is_held(), "clicking the SETTINGS pill opens global settings even over stray menu controls")
+	_click(pill.get_global_rect().get_center(), true)
+	_click(pill.get_global_rect().get_center(), false)
+	_check(not _console._settings.visible and not _console.is_held(), "clicking the SETTINGS pill again closes it")
 	_start()
 	_game.spawner._timer = 999.0
 	var container: SubViewportContainer = _main.get_node("%SubViewportContainer")
@@ -2531,8 +2540,9 @@ func _test_diner() -> void:
 	_touch(2, Vector2.ZERO, false)
 	_touch(1, _main.get_node("%StartPill").get_global_rect().get_center(), true)
 	_touch(1, Vector2.ZERO, false)
-	_check(game.kitchen.pile.size() == 2, "START adds nothing")
-	game.set_paused(false)
+	_check(game.kitchen.pile.size() == 2 and _console._settings.visible, "SETTINGS pill opens settings without adding a part")
+	_console.close_settings()
+	await _frames(2)
 	_press_key(KEY_S, true)
 	await _frames(3)
 	_press_key(KEY_S, false)
@@ -2597,7 +2607,7 @@ func _test_diner() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [guest.patience, game.elapsed, game.street.distance] and game.kitchen.pile.size() == 1, "pause holds everything, and the keys")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 
 	game.kitchen.reset(5)
@@ -2621,7 +2631,7 @@ func _test_diner() -> void:
 	_check(game.phase == TinDiner.Phase.LOST and game.state == TinDiner.State.PLAYING, "the last star gone, the guest can still be seen leaving")
 	_dine(game, TinDiner.LOST_TIME)
 	_check(game.state == TinDiner.State.OVER and SaveData.new(_save_path).best_of(&"tin_diner") == game.score() and game.score() > 0, "then it is over and the high score is saved")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(game.state == TinDiner.State.PLAYING and game.points == 0 and game.stars == TinDiner.STARS, "START begins again")
 	game.set_physics_process(true)
 	await _insert(&"tin_signal")
@@ -2835,7 +2845,7 @@ func _test_vault() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [game.clock.left, game.elapsed, game.lock.at], "pause holds everything")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 	game.clock.left = 0.05
 	_heist(game, 0.2)
@@ -2843,7 +2853,7 @@ func _test_vault() -> void:
 	_heist(game, TinVault.LOST_TIME)
 	_check(absf(game.watch.x) < 1.0 and game.state == TinVault.State.OVER, "once the watchman has found the mouse")
 	_check(SaveData.new(_save_path).best_of(&"tin_vault") == game.score() and game.score() > 0, "the high score is saved")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_heist(game, 0.1)
 	_check(game.state == TinVault.State.PLAYING and game.points == 0 and game.watch.mode == Watchman.Mode.AWAY and game.phase == TinVault.Phase.CRACKING, "START begins again")
 	game.set_physics_process(true)
@@ -3032,7 +3042,7 @@ func _test_copter() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [lift.fuel, lift.y, game.elapsed], "pause holds everything")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 	lift.fuel = 0.01
 	lift.town.blocks.clear()
@@ -3041,7 +3051,7 @@ func _test_copter() -> void:
 	_airlift(game, TinCopter.FALL_TIME)
 	_check(lift.y < Airlift.BELLY and game.state == TinCopter.State.OVER, "once the copter floats on the water")
 	_check(SaveData.new(_save_path).best_of(&"tin_copter") == game.score() and game.score() > 0, "the high score is saved")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return game.phase == TinCopter.Phase.FLYING)
 	_check(game.state == TinCopter.State.PLAYING and game.points == 0 and lift.saved == 0 and lift.riders.is_empty(), "START begins again")
 	game.set_physics_process(true)
@@ -3278,7 +3288,7 @@ func _test_pinball() -> void:
 	await _physics(20)
 	game.set_physics_process(false)
 	_check(state == [run.ball, game.elapsed], "pause holds everything")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_check(not game.paused, "START resumes")
 	game.balls = 1
 	game.safe_left = 0.0
@@ -3288,7 +3298,7 @@ func _test_pinball() -> void:
 	_play(game, TinPinball.LOST_TIME)
 	_check(game.state == TinPinball.State.OVER and SaveData.new(_save_path).best_of(&"tin_pinball") == game.score() and game.score() > 0, "the high score is saved")
 	theme = game.table().theme
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_play(game, 0.1)
 	_check(game.state == TinPinball.State.PLAYING and game.points == 0 and game.number == 0 and game.table().theme == theme and game.table().done() == 0, "START begins again on the same table")
 	game.set_physics_process(true)
@@ -4495,7 +4505,7 @@ func _test_shop() -> void:
 	# the offer
 	await _insert(special)
 	_check(_console.cartridge.get("state") == 0, "its demo runs")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(2)
 	var offer := _console._offer
 	_check(offer.visible and _console.cartridge.get("state") == 0, "START shows the offer instead of the game")
@@ -4508,7 +4518,7 @@ func _test_shop() -> void:
 			soft.append(control.text)
 	_check(soft.is_empty(), "in pixel letters %s" % [soft])
 	_check(_console.cartridge.process_mode == Node.PROCESS_MODE_DISABLED and _console.pad.process_mode == Node.PROCESS_MODE_DISABLED, "the game below waits and hears nothing")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	_console.insert(&"tin_rally")
 	await _frames(2)
 	_check(_console.cartridge.id == special and not _console.is_swapping, "nor does START or a swap get past it")
@@ -4516,7 +4526,7 @@ func _test_shop() -> void:
 	_check(not offer.visible and _console.cartridge.id == special and _console.cartridge.process_mode == Node.PROCESS_MODE_INHERIT, "back closes the offer only")
 
 	# buying
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(2)
 	_tap_at(_on_picture(offer._buy))
 	await _frames(2)
@@ -4532,10 +4542,10 @@ func _test_shop() -> void:
 	await _frames(2)
 	_check(shop.is_owned and _console.may_play(special) and not offer.visible, "once paid, the offer goes and the games are open")
 	_check(SaveData.new(_save_path).is_owned, "the console remembers it")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(2)
 	_check(_console._picker.visible and _console.cartridge.get("state") == 0, "START opens difficulty picker once unlocked")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(2)
 	_check(not _console._picker.visible and _console.cartridge.get("state") == 1, "confirming difficulty starts it")
 	_console.breaks._runs = 9
@@ -4561,13 +4571,13 @@ func _test_shop() -> void:
 	_console.save.record(&"tin_rally", 1)
 	_console.breaks._runs = 9
 	_console.breaks._last = -9999.0
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(2)
 	_check(_console._picker.visible, "START opens difficulty picker first")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(3)
 	_check(ads.shown == 1 and _console.cartridge.get("state") == 0 and _console.cartridge.process_mode == Node.PROCESS_MODE_DISABLED, "after a run an ad comes before the next one")
-	_main.get_node("%StartPill").tapped.emit()
+	_console.press_start()
 	await _frames(2)
 	ads.closed.emit()
 	await _frames(2)
@@ -6390,8 +6400,79 @@ func _test_android() -> void:
 	_check(loaded_presets and has_apk and has_aab and secrets_clean,
 			"export_presets.cfg defines Test APK + Play Store AAB (arm32+arm64, SDK 24..35) with zero keystore secrets")
 
+	# 6. 12-hour local play reminder (ReminderScheduler + Settings toggle + native Android v2 plugin)
+	_check(ReminderScheduler.DELAY_HOURS == 12 and ReminderScheduler.DELAY_SECONDS == 43200,
+			"ReminderScheduler targets exactly 12 hours (43200 seconds)")
+	var fake_notify := FakeNotifyPlugin.new()
+	var prev_enabled := _console.save.notifications_enabled
+	var prev_prompted := _console.save.notification_prompted
+	var prev_lang := _console.save.language
+	var prev_last := _console.save.last_played
+	_console.reminder.set_plugin_for_test(fake_notify)
+	_console.reminder.enabled = true
+	_console.reminder.permission_asked = false
+	_console.save.notifications_enabled = true
+	_console.save.notification_prompted = false
+	_console.save.last_played = &"tin_patch"
+	# one-time permission prompt when Android 13+ permission is not yet granted
+	var asked_first := _console.reminder.maybe_request_permission()
+	var asked_second := _console.reminder.maybe_request_permission()
+	_check(asked_first and not asked_second and fake_notify.permission_requests == 1,
+			"POST_NOTIFICATIONS permission is requested politely once")
+	# pause schedules 12-hour localized reminder; resume cancels immediately
+	_console.set_language(&"id")
+	_console.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	var id_ok: bool = fake_notify.schedules.size() == 1 \
+			and int(fake_notify.schedules[0]["delay"]) == 43200 \
+			and String(fake_notify.schedules[0]["title"]) == "ONEBOXX MANYGAMES" \
+			and String(fake_notify.schedules[0]["body"]) != ""
+	_console.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	var resumed_cancelled := fake_notify.cancels >= 1
+	_console.set_language(&"en")
+	var en_game_msg := _console.reminder.pick_message(&"en", "PATCH BOXX", 3)
+	var id_game_msg := _console.reminder.pick_message(&"id", "PATCH BOXX", 3)
+	_check(id_ok and resumed_cancelled and "PATCH BOXX" in en_game_msg and "PATCH BOXX" in id_game_msg,
+			"pause schedules 12h localized reminder and resume cancels it immediately")
+	# Settings row 7 toggles REMINDER OFF -> persists, cancels, and suppresses background scheduling
+	home.open_settings()
+	await _frames(2)
+	var cancels_before_off := fake_notify.cancels
+	home.select_setting(7)
+	var off_saved := not _console.save.notifications_enabled and not SaveData.new(_save_path).notifications_enabled
+	var sched_before_off := fake_notify.schedules.size()
+	_console.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_check(off_saved and fake_notify.cancels > cancels_before_off and fake_notify.schedules.size() == sched_before_off,
+			"Settings row 7 disables 12h reminder, persists OFF, and suppresses pause scheduling")
+	# toggling row 7 back ON re-enables reminder and schedules again on exit
+	home.select_setting(7)
+	var on_saved := _console.save.notifications_enabled and SaveData.new(_save_path).notifications_enabled
+	_console.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_check(on_saved and fake_notify.schedules.size() == sched_before_off + 1 and fake_notify.schedules[-1].delay == 43200,
+			"re-enabling Settings row 7 persists ON and schedules 12h reminder on exit")
+	home.close_settings()
+	await _frames(2)
+	# restore console state cleanly
+	_console.reminder.set_plugin_for_test(null)
+	_console.save.notifications_enabled = prev_enabled
+	_console.save.notification_prompted = prev_prompted
+	_console.save.last_played = prev_last
+	_console.reminder.enabled = prev_enabled
+	_console.reminder.permission_asked = prev_prompted
+	_console.set_language(prev_lang)
+	_console.save.write()
+	# verify native Android v2 plugin files and project.godot activation
+	var proj_cfg := ConfigFile.new()
+	var proj_ok := proj_cfg.load("res://project.godot") == OK
+	var enabled_plugins: PackedStringArray = proj_cfg.get_value("editor_plugins", "enabled", PackedStringArray()) if proj_ok else PackedStringArray()
+	var plugin_files_ok := FileAccess.file_exists("res://addons/oneboxx_notify/plugin.cfg") \
+			and FileAccess.file_exists("res://addons/oneboxx_notify/export_plugin.gd") \
+			and FileAccess.file_exists("res://addons/oneboxx_notify/bin/OneBoxxNotify.aar")
+	var apk_uses_gradle := loaded_presets and bool(presets.get_value("preset.0.options", "gradle_build/use_gradle_build", false))
+	_check(plugin_files_ok and "res://addons/oneboxx_notify/plugin.cfg" in enabled_plugins and apk_uses_gradle,
+			"OneBoxxNotify Android v2 plugin AAR is packaged, enabled in project.godot, and wired to Gradle export")
 
-# animated UP/DOWN + OK/CANCEL menu controller across minigame menus, difficulty picker, pause, draft, over & beat sync
+
+# animated 4-way D-pad + OK/CANCEL menu controller across ExitDialog, minigame menus, difficulty picker, pause, draft, over & beat sync
 func _test_menupad() -> void:
 	var deck: Rect2 = _main.get_node("%ControlDeck").get_global_rect()
 	var mpad: MenuPad = _console.menu_pad
@@ -6405,10 +6486,35 @@ func _test_menupad() -> void:
 	wide_menu.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	wide_menu.size = wide_deck
 	wide_menu._arrange()
-	_check(is_equal_approx(wide_menu.up.get_rect().get_center().x, ControlPad.PHONE_WIDTH * 0.25)
+	_check(is_equal_approx(wide_menu.cross.get_rect().get_center().x, ControlPad.PHONE_WIDTH * 0.25)
 			and wide_deck.x - wide_menu.ok.get_rect().end.x < 120.0,
-			"MenuPad anchors UP/DOWN and OK/CANCEL to the outer edges on wide tablets")
+			"MenuPad anchors 4-way D-pad and OK/CANCEL to the outer edges on wide tablets")
 	wide_menu.free()
+
+	var cross_arm := func(way: Vector2) -> Vector2:
+		var rect := mpad.cross.get_global_rect()
+		return rect.get_center() + way * (rect.size.x * 0.32)
+
+	# ExitDialog on Home activates MenuPad with 4-way D-pad: LEFT/RIGHT selects STAY vs EXIT safely
+	var home := _console.cartridge as Home
+	if home.is_booting:
+		_main.get_node("%StartPill").tapped.emit()
+		await _frames(2)
+	_console.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(25)
+	_check(_console._exit_dialog.visible and _console.is_menu_pad_active() and mpad.is_processing_input(),
+			"ExitDialog activates 4-way MenuPad")
+	_check(_console._exit_dialog._selected == 0, "ExitDialog starts focused on STAY (left button)")
+	_tap_at(cross_arm.call(Vector2.LEFT))
+	_check(_console._exit_dialog._selected == 0, "LEFT on STAY does not accidentally wrap onto EXIT")
+	_tap_at(cross_arm.call(Vector2.RIGHT))
+	_check(_console._exit_dialog._selected == 1, "RIGHT moves ExitDialog focus to EXIT")
+	_tap_at(cross_arm.call(Vector2.LEFT))
+	_check(_console._exit_dialog._selected == 0, "LEFT moves ExitDialog focus back to STAY")
+	_tap_at(_middle(mpad.ok))
+	await _frames(25)
+	_check(not _console._exit_dialog.visible and not _console.is_menu_pad_active() and _console._game_bay.visible,
+			"OK on STAY closes ExitDialog and returns to Home ButtonPad")
 
 	# enter a minigame: MenuPad rises behind the opening shutter on its title menu
 	_console.shop.is_owned = true
@@ -6436,9 +6542,9 @@ func _test_menupad() -> void:
 
 	# navigate Title Menu using UP / DOWN / OK
 	_check(hud.active_menu() == &"menu" and hud.menu_index() == 0, "title menu starts focused on START")
-	_tap_at(_middle(mpad.down))
+	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(hud.menu_index() == 1, "DOWN moves focus to HOW TO PLAY")
-	_tap_at(_middle(mpad.down))
+	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(hud.menu_index() == 2, "DOWN moves focus to SOUND")
 	var was_muted := _console.save.muted
 	_tap_at(_middle(mpad.ok))
@@ -6446,22 +6552,24 @@ func _test_menupad() -> void:
 	_tap_at(_middle(mpad.ok))
 	_check(_console.save.muted == was_muted, "OK again restores mute")
 
-	# open HOW TO PLAY via MenuPad, flip page with DOWN, close with CANCEL
-	_tap_at(_middle(mpad.up))
+	# open HOW TO PLAY via MenuPad, flip pages with RIGHT and LEFT, close with CANCEL
+	_tap_at(cross_arm.call(Vector2.UP))
 	_check(hud.menu_index() == 1, "UP moves focus back to HOW TO PLAY")
 	_tap_at(_middle(mpad.ok))
 	await _frames(2)
 	_check(_console._guide.visible and _console.is_menu_pad_active() and _console._guide._page == 0,
 			"OK opens HOW TO PLAY while keeping MenuPad active")
-	_tap_at(_middle(mpad.down))
-	_check(_console._guide._page == 1, "DOWN flips tutorial to page 2")
+	_tap_at(cross_arm.call(Vector2.RIGHT))
+	_check(_console._guide._page == 1, "RIGHT flips tutorial to page 2")
+	_tap_at(cross_arm.call(Vector2.LEFT))
+	_check(_console._guide._page == 0, "LEFT flips tutorial back to page 1")
 	_tap_at(_middle(mpad.cancel))
 	await _frames(2)
 	_check(not _console._guide.visible and _console.is_menu_pad_active(),
 			"CANCEL closes tutorial and stays on title menu")
 
 	# open Difficulty Picker via MenuPad OK on START, navigate with UP/DOWN, test CANCEL and OK
-	_tap_at(_middle(mpad.up))
+	_tap_at(cross_arm.call(Vector2.UP))
 	_check(hud.menu_index() == 0, "UP returns focus to START")
 	_tap_at(_middle(mpad.ok))
 	await _frames(2)
@@ -6469,10 +6577,10 @@ func _test_menupad() -> void:
 	_check(picker.visible and _console.is_menu_pad_active(),
 			"OK on START opens difficulty picker with MenuPad active")
 	var start_diff := picker._selected
-	_tap_at(_middle(mpad.down))
+	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(picker._selected == Difficulty.clamp_level(posmod(int(start_diff) + 1, Difficulty.ALL.size())),
 			"DOWN steps difficulty selection")
-	_tap_at(_middle(mpad.up))
+	_tap_at(cross_arm.call(Vector2.UP))
 	_check(picker._selected == start_diff, "UP steps difficulty selection back")
 	_tap_at(_middle(mpad.cancel))
 	await _frames(2)
@@ -6504,7 +6612,7 @@ func _test_menupad() -> void:
 	_check(_console._menu_bay.visible and not _console._game_bay.visible and mpad.is_processing_input()
 			and _console._menu_bay.position.is_equal_approx(Vector2.ZERO),
 			"MenuPad settles flush on Pause menu")
-	_tap_at(_middle(mpad.down))
+	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(hud.menu_index() == 1, "DOWN navigates Pause menu items")
 	_tap_at(_middle(mpad.cancel))
 	await _frames(25)
@@ -6517,7 +6625,7 @@ func _test_menupad() -> void:
 	await _frames(25)
 	_check(platoon.state == TinPlatoon.State.UPGRADE_SELECT and _console.is_menu_pad_active() and hud.active_menu() == &"draft",
 			"upgrade draft switches deck to MenuPad")
-	_tap_at(_middle(mpad.down))
+	_tap_at(cross_arm.call(Vector2.DOWN))
 	_check(hud.menu_index() == 1, "DOWN selects second upgrade card")
 	_tap_at(_middle(mpad.ok))
 	await _frames(25)
@@ -6547,7 +6655,34 @@ func _test_menupad() -> void:
 	await _frames(25)
 	_check(beat.state == TinBeat.State.MENU and _console.is_menu_pad_active(),
 			"leaving SYNC switches back to MenuPad")
-	await _insert(Cartridges.HOME)
+
+	# Global SETTINGS pill inside a running minigame pauses/holds gameplay, shows EJECT GAME (row 8), and can resume or eject to Home
+	await _insert(&"tin_rally")
+	var rally: TinRally = _console.cartridge
+	rally.start_run()
+	await _frames(25)
+	_check(not _console.is_menu_pad_active() and _main.get_node("%StartPill/Print").text == "SETTINGS",
+			"top pill reads SETTINGS during gameplay")
+	_main.get_node("%StartPill").tapped.emit()
+	await _frames(25)
+	_check(_console._settings.visible and _console._settings.in_game and _console._settings.row_count() == ConsoleSettings.GAME_COUNT
+			and _console.is_held() and _console.is_menu_pad_active() and mpad.is_processing_input(),
+			"SETTINGS pill pauses minigame, activates 4-way MenuPad, and shows EJECT GAME row")
+	_tap_at(_middle(mpad.cancel))
+	await _frames(25)
+	_check(not _console._settings.visible and not _console.is_held() and not _console.is_menu_pad_active()
+			and rally.is_simulating(),
+			"CANCEL closes global Settings and resumes minigame gameplay")
+	_main.get_node("%StartPill").tapped.emit()
+	await _frames(25)
+	# UP wraps from row 0 directly to row 8 (EJECT GAME), OK ejects straight back to Home shelf
+	_tap_at(cross_arm.call(Vector2.UP))
+	_check(_console._settings.selected == 8, "UP wraps to EJECT GAME inside minigame Settings")
+	_tap_at(_middle(mpad.ok))
+	for k in 90:
+		await process_frame
+	_check(_console.cartridge.id == Cartridges.HOME and not _console._settings.visible and not _console.is_held(),
+			"OK on EJECT GAME closes Settings and ejects cleanly back to Home shelf")
 
 
 # lit surfaces and pixel text, for whatever cartridge is in
@@ -6705,3 +6840,22 @@ func _check(ok: bool, what: String) -> void:
 	print("%s  %s" % ["ok  " if ok else "FAIL", what])
 	if not ok:
 		_failures += 1
+
+
+class FakeNotifyPlugin extends RefCounted:
+	var granted := false
+	var permission_requests := 0
+	var schedules: Array[Dictionary] = []
+	var cancels := 0
+
+	func hasPermission() -> bool:
+		return granted
+
+	func requestPermission() -> void:
+		permission_requests += 1
+
+	func scheduleReminder(delay_seconds: int, title: String, body: String) -> void:
+		schedules.append({"delay": delay_seconds, "title": title, "body": body})
+
+	func cancelReminder() -> void:
+		cancels += 1

@@ -19,6 +19,8 @@ var muted := false
 var skin := 0
 var language: StringName = &"en"
 var quality: GraphicsQuality.Preset = GraphicsQuality.DEFAULT
+var notifications_enabled := true
+var notification_prompted := false
 # seconds the player hears everything late, measured in Tin Beat
 var lag := 0.0
 # what the store said last, see Shop
@@ -114,6 +116,8 @@ func _build_config() -> ConfigFile:
 	var clean_lang := language if language in Loc.LANGUAGES else &"en"
 	file.set_value(SETTINGS, "language", String(clean_lang))
 	file.set_value(SETTINGS, "quality", int(GraphicsQuality.clamp_preset(int(quality))))
+	file.set_value(SETTINGS, "notifications_enabled", bool(notifications_enabled))
+	file.set_value(SETTINGS, "notification_prompted", bool(notification_prompted))
 	var clean_lag := lag if is_finite(lag) else 0.0
 	file.set_value(SETTINGS, "lag", clampf(clean_lag, -1.0, 1.0))
 	file.set_value(SETTINGS, "last_played", String(last_played))
@@ -149,6 +153,8 @@ func _apply_config(file: ConfigFile) -> void:
 	var saved_lang := StringName(file.get_value(SETTINGS, "language", "en"))
 	language = saved_lang if saved_lang in Loc.LANGUAGES else &"en"
 	quality = GraphicsQuality.clamp_preset(int(file.get_value(SETTINGS, "quality", int(GraphicsQuality.DEFAULT))))
+	notifications_enabled = bool(file.get_value(SETTINGS, "notifications_enabled", true))
+	notification_prompted = bool(file.get_value(SETTINGS, "notification_prompted", false))
 	var raw_lag := float(file.get_value(SETTINGS, "lag", 0.0))
 	lag = clampf(raw_lag, -1.0, 1.0) if is_finite(raw_lag) else 0.0
 	is_owned = bool(file.get_value(SHOP, "is_owned", false))

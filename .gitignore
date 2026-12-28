@@ -3,6 +3,7 @@ build/
 android/
 mobile-shooter-game/build/
 mobile-shooter-game/android/
+mobile-shooter-game/.android_build/
 mobile-shooter-game/.godot/
 *.apk
 *.aab

@@ -9,6 +9,7 @@ signal menu_pad_changed(active: bool)
 signal cartridge_changed(id: StringName)
 signal language_changed
 signal quality_changed(preset: GraphicsQuality.Preset)
+signal sound_changed
 
 const FADE_TIME := 0.20
 # explicit CanvasLayer ordering inside picture: Cartridge/Splash (0) < Modals (20) < Confirm (25)
@@ -22,12 +23,14 @@ var menu_pad: MenuPad
 var is_swapping := false
 var shop := Shop.new()
 var breaks := AdBreaks.new()
+var reminder := ReminderScheduler.new()
 
 var _modal_layer: CanvasLayer
 var _confirm_layer: CanvasLayer
 var _offer: Offer
 var _guide: GameGuide
 var _picker: DifficultyPicker
+var _settings: ConsoleSettings
 var _exit_dialog: ExitDialog
 var _pending_start: Callable
 var _game_bay: Control
@@ -57,6 +60,9 @@ func _ready() -> void:
 	if save == null:
 		save = SaveData.new()
 	Loc.set_language(save.language)
+	reminder.enabled = save.notifications_enabled
+	reminder.permission_asked = save.notification_prompted
+	reminder.on_app_active()
 	Engine.physics_ticks_per_second = tick_rate(DisplayServer.screen_get_refresh_rate())
 	audio.build()
 	audio.set_muted(save.muted)
@@ -79,6 +85,8 @@ func _ready() -> void:
 	_picker = DifficultyPicker.new(self)
 	_picker.picked.connect(_on_difficulty_picked)
 	_picker.cancelled.connect(_on_difficulty_cancelled)
+	_settings = ConsoleSettings.new(self)
+	_settings.closed.connect(_pop_hold.bind(&"settings"))
 	_exit_dialog = ExitDialog.new(self)
 	_exit_dialog.confirmed.connect(_on_exit_confirmed)
 	_exit_dialog.cancelled.connect(_pop_hold.bind(&"exit"))
@@ -86,6 +94,7 @@ func _ready() -> void:
 	_modal_layer.add_child(_guide)
 	_modal_layer.add_child(_picker)
 	_modal_layer.add_child(_offer)
+	_modal_layer.add_child(_settings)
 	_confirm_layer.add_child(_exit_dialog)
 
 	_game_bay = Control.new()
@@ -106,7 +115,7 @@ func _ready() -> void:
 	menu_pad = MenuPad.new()
 	menu_pad.pills.assign([%StartPill])
 	menu_pad.set_process_input(false)
-	menu_pad.stepped.connect(_on_menu_step)
+	menu_pad.moved.connect(_on_menu_move)
 	menu_pad.ok.tapped.connect(_on_menu_ok)
 	menu_pad.cancel.tapped.connect(_on_menu_cancel)
 	_menu_bay.add_child(menu_pad)
@@ -133,6 +142,7 @@ func _notification(what: int) -> void:
 				_suspend()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			audio.set_suspended(false)
+			reminder.on_app_active()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			_save_before_exit()
 		NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -174,18 +184,24 @@ func _input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
 		return
-	# ExitDialog, GameGuide and DifficultyPicker handle their own keys on SubViewport first
-	if _exit_dialog.visible or _guide.visible or _picker.visible:
+	# ExitDialog, ConsoleSettings, GameGuide and DifficultyPicker handle their own keys on SubViewport first
+	if _exit_dialog.visible or _settings.visible or _guide.visible or _picker.visible:
 		return
 	if not _offer.visible and (cartridge == null or cartridge.id == Cartridges.HOME
 			or _active_hud == null or not is_instance_valid(_active_hud) or not _active_hud.has_active_menu()):
 		return
 	match key_event.physical_keycode:
 		KEY_UP, KEY_W:
-			_on_menu_step(-1)
+			_on_menu_move(Vector2i.UP)
 			get_viewport().set_input_as_handled()
 		KEY_DOWN, KEY_S:
-			_on_menu_step(1)
+			_on_menu_move(Vector2i.DOWN)
+			get_viewport().set_input_as_handled()
+		KEY_LEFT, KEY_A:
+			_on_menu_move(Vector2i.LEFT)
+			get_viewport().set_input_as_handled()
+		KEY_RIGHT, KEY_D:
+			_on_menu_move(Vector2i.RIGHT)
 			get_viewport().set_input_as_handled()
 		KEY_ENTER, KEY_SPACE:
 			_on_menu_ok()
@@ -195,8 +211,53 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+# top shell pill ALWAYS opens/closes global ConsoleSettings (or skips Home boot splash)
+func press_settings() -> void:
+	if is_swapping or _exit_dialog.visible or _hold_reasons.has(&"ad"):
+		return
+	if _settings.visible:
+		_settings.close()
+		return
+	if cartridge != null and cartridge.id == Cartridges.HOME:
+		var home := cartridge as Home
+		if home != null and home.is_booting:
+			home._finish_boot()
+			return
+		if home != null and home.is_launching():
+			return
+	open_settings()
+
+
+func open_settings() -> void:
+	if is_swapping or _exit_dialog.visible or _hold_reasons.has(&"ad") or _settings.visible:
+		return
+	var in_game := cartridge != null and cartridge.id != Cartridges.HOME
+	if in_game:
+		audio.stop_loops()
+	_push_hold(&"settings")
+	_settings.open(in_game)
+	sync_menu_pad()
+
+
+func close_settings() -> void:
+	if _settings != null and _settings.visible:
+		_settings.close()
+
+
+func eject_from_settings() -> void:
+	if _offer.visible:
+		_offer.close()
+	if _guide.visible:
+		_guide.close()
+	if _picker.visible:
+		_picker.close()
+	if _settings.visible:
+		_settings.close()
+	eject()
+
+
 func press_start() -> void:
-	if _exit_dialog.visible:
+	if _exit_dialog.visible or _settings.visible:
 		return
 	if _guide.visible:
 		_guide.close()
@@ -272,6 +333,9 @@ func go_back() -> void:
 	if _exit_dialog.visible:
 		_exit_dialog.close()
 		return
+	if _settings.visible:
+		_settings.back()
+		return
 	if _offer.visible:
 		_offer.close()
 		return
@@ -343,6 +407,14 @@ func toggle_mute() -> void:
 	save.muted = not save.muted
 	save.write()
 	audio.set_muted(save.muted)
+	sound_changed.emit()
+
+
+func toggle_notifications() -> void:
+	save.notifications_enabled = not save.notifications_enabled
+	reminder.set_enabled(save.notifications_enabled)
+	save.notification_prompted = reminder.permission_asked
+	save.write()
 
 
 func set_language(code: StringName) -> void:
@@ -417,6 +489,8 @@ func _plug_in(id: StringName) -> void:
 	cartridge.console = self
 	cartridge.id = id
 	cartridge.difficulty = save.difficulty_of(id)
+	if id == Cartridges.HOME and cartridge is Home:
+		(cartridge as Home).booted.connect(_on_home_booted, CONNECT_ONE_SHOT)
 	picture.add_child(cartridge)
 	picture.move_child(cartridge, 0)
 	cartridge_changed.emit(id)
@@ -437,7 +511,7 @@ func _sync_speakers_for(show_menu: bool) -> void:
 func _wants_menu_pad() -> bool:
 	if _hold_reasons.has(&"ad"):
 		return false
-	if _exit_dialog.visible or _offer.visible or _guide.visible or _picker.visible:
+	if _exit_dialog.visible or _settings.visible or _offer.visible or _guide.visible or _picker.visible:
 		return true
 	if cartridge == null or cartridge.id == Cartridges.HOME:
 		return false
@@ -587,20 +661,26 @@ func _kill_bay_tweens() -> void:
 	_bay_part_tweens.clear()
 
 
-func _on_menu_step(dir: int) -> void:
-	if is_swapping or _hold_reasons.has(&"ad"):
+func _on_menu_move(dir: Vector2i) -> void:
+	if is_swapping or _hold_reasons.has(&"ad") or dir == Vector2i.ZERO:
 		return
+	var step := dir.y if dir.y != 0 else dir.x
 	if _exit_dialog.visible:
-		_exit_dialog.move(dir)
+		if dir.x != 0:
+			_exit_dialog.select_side(dir.x)
+		else:
+			_exit_dialog.move(dir.y)
+	elif _settings.visible:
+		_settings.move(dir)
 	elif _offer.visible:
-		_offer.move(dir)
+		_offer.move(step)
 		audio.play(&"move")
 	elif _guide.visible:
-		_guide.step_page(dir)
+		_guide.step_page(dir.x if dir.x != 0 else dir.y)
 	elif _picker.visible:
-		_picker.move(dir)
+		_picker.move(step)
 	elif _active_hud != null and is_instance_valid(_active_hud) and _active_hud.has_active_menu():
-		_active_hud.menu_step(dir)
+		_active_hud.menu_step(step)
 
 
 func _on_menu_ok() -> void:
@@ -608,6 +688,8 @@ func _on_menu_ok() -> void:
 		return
 	if _exit_dialog.visible:
 		_exit_dialog.activate()
+	elif _settings.visible:
+		_settings.confirm()
 	elif _offer.visible:
 		_offer.confirm()
 	elif _guide.visible:
@@ -623,6 +705,8 @@ func _on_menu_cancel() -> void:
 		return
 	if _exit_dialog.visible:
 		_exit_dialog.close()
+	elif _settings.visible:
+		_settings.back()
 	elif _offer.visible:
 		_offer.close()
 	elif _guide.visible:
@@ -737,9 +821,24 @@ func _suspend() -> void:
 	audio.set_suspended(true)
 	if save != null:
 		save.write()
+		reminder.on_app_background(save.language, _last_game_title())
 
 
 func _save_before_exit() -> void:
 	audio.stop_loops()
 	if save != null:
 		save.write()
+		reminder.on_app_background(save.language, _last_game_title())
+
+
+func _on_home_booted() -> void:
+	if reminder.maybe_request_permission():
+		save.notification_prompted = true
+		save.write()
+
+
+func _last_game_title() -> String:
+	if save == null or save.last_played == &"":
+		return ""
+	var info := Cartridges.find(save.last_played)
+	return String(info.title) if info.id != Cartridges.HOME else ""
