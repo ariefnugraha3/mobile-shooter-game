@@ -117,14 +117,22 @@ func _process(delta: float) -> void:
 
 
 func set_stage(stage_index: int) -> void:
+	var states: Array[int] = [0, 0, 0]
+	if stage_index >= 0:
+		for i in 3:
+			if i < stage_index:
+				states[i] = Light.DONE
+			elif i == stage_index:
+				states[i] = Light.ACTIVE
+	set_lights(states)
+
+
+func set_lights(states: Array) -> void:
 	var changed := false
 	for i in 3:
-		var next := Light.OFF
-		if stage_index >= 0:
-			if i < stage_index:
-				next = Light.DONE
-			elif i == stage_index:
-				next = Light.ACTIVE
+		var next: Light = Light.OFF
+		if i < states.size():
+			next = clampi(int(states[i]), 0, 2) as Light
 		if _lights[i] != next:
 			_lights[i] = next
 			changed = true

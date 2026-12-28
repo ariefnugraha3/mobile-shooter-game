@@ -4,6 +4,7 @@ extends GameHud
 const POPUP_TIME := 1.15
 const STAR := ["....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", ".###.###.", ".#.....#."]
 const GREEN := Color("63d672")
+const BLUE := Color("4aa8e0")
 
 var _score: Label
 var _place: Label
@@ -28,7 +29,7 @@ var _last_streak := -1
 @onready var _camera: Camera3D = %Camera3D
 
 
-# live PS1 instrument bar for whichever repair stage is active (bolts / patch sweep / PSI pump)
+# live PS1 instrument bar for regular 3-stage tire fixes AND all 7 special visitor mechanics
 class StageGauge extends Control:
 	const BAR_SIZE := Vector2(216.0, 22.0)
 
@@ -47,42 +48,91 @@ class StageGauge extends Control:
 		draw_rect(inner, UiStyle.RECESS)
 		match shop.stage:
 			TireShop.Stage.BOLTS:
-				var total := maxi(shop.bolts_total, 1)
-				var gap := 4.0
-				var cell_w := floorf((inner.size.x - gap * (total + 1)) / total)
-				for i in total:
-					var done := i < shop.bolts_done
-					var is_next := i == shop.bolts_done
-					var col := UiStyle.KNOB if done else (UiStyle.RED if shop.lock_left > 0.0 else (UiStyle.AMBER if is_next else UiStyle.INK_DIM))
-					var bx := inner.position.x + gap + i * (cell_w + gap)
-					draw_rect(Rect2(bx, inner.position.y + 3.0, cell_w, inner.size.y - 6.0), col)
+				_draw_segments(inner, shop.bolts_done, shop.bolts_total, shop.lock_left > 0.0)
 			TireShop.Stage.PATCH:
-				# red outer zones, green target band, gold center core, and bouncing white marker
-				draw_rect(inner, UiStyle.RED.darkened(0.35))
-				var gx := inner.position.x + (0.5 - shop.green_half) * inner.size.x
-				var gw := shop.green_half * 2.0 * inner.size.x
-				draw_rect(Rect2(gx, inner.position.y, gw, inner.size.y), GREEN)
-				var ax := inner.position.x + (0.5 - shop.gold_half) * inner.size.x
-				var aw := maxf(shop.gold_half * 2.0 * inner.size.x, 4.0)
-				draw_rect(Rect2(ax, inner.position.y, aw, inner.size.y), UiStyle.AMBER)
-				var cx := inner.position.x + clampf(shop.cursor, 0.0, 1.0) * inner.size.x
-				var needle_col := UiStyle.RED if shop.freeze_left > 0.0 else UiStyle.INK
-				draw_rect(Rect2(roundf(cx) - 3.0, rect.position.y - 1.0, 6.0, rect.size.y + 2.0), UiStyle.BEZEL)
-				draw_rect(Rect2(roundf(cx) - 2.0, rect.position.y, 4.0, rect.size.y), needle_col)
+				_draw_timing(rect, inner)
 			TireShop.Stage.PUMP:
-				# dark track, green ideal PSI band, red overpressure band, and live fill bar
-				var z0 := shop.zone_min / TireShop.MAX_PSI
-				var z1 := shop.zone_max / TireShop.MAX_PSI
-				draw_rect(Rect2(inner.position.x + z0 * inner.size.x, inner.position.y, (z1 - z0) * inner.size.x, inner.size.y), GREEN.darkened(0.45))
-				draw_rect(Rect2(inner.position.x + z1 * inner.size.x, inner.position.y, (1.0 - z1) * inner.size.x, inner.size.y), UiStyle.RED.darkened(0.45))
-				var fill_w := clampf(shop.psi_ratio(), 0.0, 1.0) * inner.size.x
-				var in_green := shop.psi >= shop.zone_min and shop.psi <= shop.zone_max + TireShop.OVERPRESSURE_TOL
-				var fill_col := UiStyle.RED if (shop.overpressure_left > 0.0 or shop.psi > shop.zone_max) else (GREEN if in_green else UiStyle.AMBER)
+				_draw_zone_fill(inner, shop.psi_ratio(), shop.zone_min / TireShop.MAX_PSI,
+						shop.zone_max / TireShop.MAX_PSI, shop.psi >= shop.zone_min and shop.psi <= shop.zone_max + TireShop.OVERPRESSURE_TOL,
+						shop.overpressure_left > 0.0 or shop.psi > shop.zone_max)
+			TireShop.Stage.SPECIAL_1, TireShop.Stage.SPECIAL_2:
+				_draw_special(rect, inner)
+
+	func _draw_segments(inner: Rect2, done_count: int, total_count: int, is_locked: bool) -> void:
+		var total := maxi(total_count, 1)
+		var gap := 4.0
+		var cell_w := floorf((inner.size.x - gap * (total + 1)) / total)
+		for i in total:
+			var done := i < done_count
+			var is_next := i == done_count
+			var col := GREEN if done else (UiStyle.RED if is_locked else (UiStyle.AMBER if is_next else UiStyle.INK_DIM))
+			var bx := inner.position.x + gap + i * (cell_w + gap)
+			draw_rect(Rect2(bx, inner.position.y + 3.0, cell_w, inner.size.y - 6.0), col)
+
+	func _draw_timing(rect: Rect2, inner: Rect2) -> void:
+		draw_rect(inner, UiStyle.RED.darkened(0.35))
+		var gx := inner.position.x + (0.5 - shop.green_half) * inner.size.x
+		var gw := shop.green_half * 2.0 * inner.size.x
+		draw_rect(Rect2(gx, inner.position.y, gw, inner.size.y), GREEN)
+		var ax := inner.position.x + (0.5 - shop.gold_half) * inner.size.x
+		var aw := maxf(shop.gold_half * 2.0 * inner.size.x, 4.0)
+		draw_rect(Rect2(ax, inner.position.y, aw, inner.size.y), UiStyle.AMBER)
+		var cx := inner.position.x + clampf(shop.cursor, 0.0, 1.0) * inner.size.x
+		var needle_col := UiStyle.RED if shop.freeze_left > 0.0 else UiStyle.INK
+		draw_rect(Rect2(roundf(cx) - 3.0, rect.position.y - 1.0, 6.0, rect.size.y + 2.0), UiStyle.BEZEL)
+		draw_rect(Rect2(roundf(cx) - 2.0, rect.position.y, 4.0, rect.size.y), needle_col)
+
+	func _draw_zone_fill(inner: Rect2, ratio: float, z0: float, z1: float, in_green: bool, is_danger: bool) -> void:
+		draw_rect(Rect2(inner.position.x + z0 * inner.size.x, inner.position.y, (z1 - z0) * inner.size.x, inner.size.y), GREEN.darkened(0.45))
+		draw_rect(Rect2(inner.position.x + z1 * inner.size.x, inner.position.y, (1.0 - z1) * inner.size.x, inner.size.y), UiStyle.RED.darkened(0.45))
+		var fill_w := clampf(ratio, 0.0, 1.0) * inner.size.x
+		var fill_col := UiStyle.RED if is_danger else (GREEN if in_green else UiStyle.AMBER)
+		if fill_w > 1.0:
+			draw_rect(Rect2(inner.position.x, inner.position.y + 3.0, fill_w, inner.size.y - 6.0), fill_col)
+		draw_rect(Rect2(roundf(inner.position.x + z0 * inner.size.x) - 1.0, inner.position.y, 2.0, inner.size.y), UiStyle.INK)
+		draw_rect(Rect2(roundf(inner.position.x + z1 * inner.size.x) - 1.0, inner.position.y, 2.0, inner.size.y), UiStyle.INK)
+
+	func _draw_special(rect: Rect2, inner: Rect2) -> void:
+		match shop.special_action:
+			Vehicles.Action.TAP_LEFT, Vehicles.Action.TAP_MID:
+				_draw_segments(inner, shop.special_done, shop.special_target, shop.lock_left > 0.0)
+			Vehicles.Action.TIMING:
+				_draw_timing(rect, inner)
+			Vehicles.Action.ALTERNATE:
+				# left indicator block, center progress cells, right indicator block
+				var side_w := 26.0
+				var left_col := UiStyle.AMBER if shop.special_expect == 0 else UiStyle.INK_DIM.darkened(0.4)
+				var right_col := UiStyle.AMBER if shop.special_expect == 2 else UiStyle.INK_DIM.darkened(0.4)
+				if shop.lock_left > 0.0:
+					left_col = UiStyle.RED
+					right_col = UiStyle.RED
+				draw_rect(Rect2(inner.position.x + 2.0, inner.position.y + 2.0, side_w, inner.size.y - 4.0), left_col)
+				draw_rect(Rect2(inner.end.x - side_w - 2.0, inner.position.y + 2.0, side_w, inner.size.y - 4.0), right_col)
+				var mid := Rect2(inner.position.x + side_w + 4.0, inner.position.y, inner.size.x - (side_w + 4.0) * 2.0, inner.size.y)
+				_draw_segments(mid, shop.special_done, shop.special_target, shop.lock_left > 0.0)
+			Vehicles.Action.HOLD_ZONE:
+				var in_g := shop.special_fill >= shop.special_zone_min and shop.special_fill <= shop.special_zone_max + TireShop.HOLD_ZONE_TOL
+				var danger := shop.overpressure_left > 0.0 or shop.special_fill > shop.special_zone_max
+				_draw_zone_fill(inner, shop.special_fill, shop.special_zone_min, shop.special_zone_max, in_g, danger)
+			Vehicles.Action.FILL:
+				var fill_w := clampf(shop.special_fill, 0.0, 1.0) * inner.size.x
+				var col := GREEN if shop.special_fill > 0.72 else UiStyle.AMBER
 				if fill_w > 1.0:
-					draw_rect(Rect2(inner.position.x, inner.position.y + 3.0, fill_w, inner.size.y - 6.0), fill_col)
-				# crisp white tick marks delimiting ideal PSI band
-				draw_rect(Rect2(roundf(inner.position.x + z0 * inner.size.x) - 1.0, inner.position.y, 2.0, inner.size.y), UiStyle.INK)
-				draw_rect(Rect2(roundf(inner.position.x + z1 * inner.size.x) - 1.0, inner.position.y, 2.0, inner.size.y), UiStyle.INK)
+					draw_rect(Rect2(inner.position.x, inner.position.y + 3.0, fill_w, inner.size.y - 6.0), col)
+			Vehicles.Action.SIMON:
+				# three alien signal lamps matching WRENCH (red) / PATCH (green) / PUMP (blue)
+				var palette := [UiStyle.RED, GREEN, BLUE]
+				var gap := 6.0
+				var lamp_w := floorf((inner.size.x - gap * 4.0) / 3.0)
+				for i in 3:
+					var lx := inner.position.x + gap + i * (lamp_w + gap)
+					var cell := Rect2(lx, inner.position.y + 2.0, lamp_w, inner.size.y - 4.0)
+					var lit := shop.simon_show == i
+					var base_col: Color = palette[i]
+					draw_rect(cell, base_col.lightened(0.25) if lit else base_col.darkened(0.58))
+					if lit:
+						draw_rect(Rect2(cell.position.x, cell.position.y, cell.size.x, 2.0), UiStyle.INK)
+						draw_rect(Rect2(cell.position.x, cell.end.y - 2.0, cell.size.x, 2.0), UiStyle.INK)
 
 
 func _ready() -> void:
@@ -142,6 +192,9 @@ func _process(delta: float) -> void:
 				stage_txt = "%s  2.PATCH" % vname
 			TireShop.Stage.PUMP:
 				stage_txt = "%s  3.PUMP %d PSI" % [vname, roundi(shop.psi)]
+			TireShop.Stage.SPECIAL_1, TireShop.Stage.SPECIAL_2:
+				var num := 1 if shop.stage == TireShop.Stage.SPECIAL_1 else 2
+				stage_txt = "%s  %d/2 %s" % [vname, num, shop.special_label]
 		set_label(_stage_label, stage_txt)
 
 	var text := _game.advice()
@@ -229,9 +282,9 @@ func _build_overlay() -> void:
 	menu.add_child(_best)
 	_add_action(menu, "START", _game.start_run)
 	_add_guide_button(menu)
-	var hint := "BOLTS > PATCH > PUMP\nFIX FLATS IN TIME!"
+	var hint := "BOLTS > PATCH > PUMP\nPLUS WILD VISITORS!"
 	if not OS.has_feature("mobile"):
-		hint = "A:WRENCH  SPACE:PATCH\nD:HOLD PUMP TO PSI"
+		hint = "A:WRENCH  SPACE:PATCH\nD:PUMP  FOLLOW LEDS"
 	menu.add_child(UiStyle.label(hint, 2))
 	_add_spacer(menu)
 	_add_menu_footer(menu)
@@ -269,7 +322,7 @@ func _on_state_changed(state: TinPatch.State) -> void:
 			_best.text = "BEST %06d" % _console.save.best_of(_game.id)
 		TinPatch.State.OVER:
 			_over_title.text = "NEW BEST" if _game.is_new_best else "SHOP CLOSED"
-			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d TIRES FIXED\nBEST STREAK %d" % [
+			_over_stats.text = "SCORE %06d\nBEST %06d\n\n%d FIXED\nBEST STREAK %d" % [
 				_game.score(), _console.save.best_of(_game.id), _game.shop.fixed, _game.shop.best_streak]
 	_refresh_panels()
 

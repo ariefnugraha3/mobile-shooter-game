@@ -16,9 +16,9 @@
       <stop offset="100%" stop-color="#000000" stop-opacity="0.16"/>
     </radialGradient>
   </defs>
-  <!-- Left AWIKWOKBOXX violet shell half -->
+  <!-- Left ONEBOXX violet shell half -->
   <rect x="0" y="0" width="216" height="432" fill="url(#leftShell)"/>
-  <!-- Right AWIKWOKBOXX tangerine shell half -->
+  <!-- Right ONEBOXX tangerine shell half -->
   <rect x="216" y="0" width="216" height="432" fill="url(#rightShell)"/>
   <!-- Overall moulded plastic lighting -->
   <rect x="0" y="0" width="432" height="432" fill="url(#topSheen)"/>

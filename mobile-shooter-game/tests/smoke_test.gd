@@ -5710,7 +5710,108 @@ func _test_patch() -> void:
 	shop.pump_up()
 	_check(shop.stars == 2, "8 clean vehicles in a row restore a lost star")
 
-	# 4. Pause freezes everything & cancels pumping
+	# 4. Special absurd visitors: TANK (TAP_LEFT + FILL), HELI (TIMING + ALTERNATE),
+	# PLANE (ALTERNATE + HOLD_ZONE), DRONE (TAP_MID + TIMING), and UFO (ALTERNATE + SIMON)
+	shop.reset()
+	shop.is_open = false
+	var wrench_pt := pad.wrench.get_global_rect().get_center()
+	var patch_pt := pad.patch.get_global_rect().get_center()
+	var pts_before := game.points
+
+	# TANK: 4 wrench taps (tracks) + pump fill (yank red cork!)
+	shop.seat(Vehicles.Kind.TANK, 0)
+	game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.SPECIAL_1 and shop.special_action == Vehicles.Action.TAP_LEFT
+			and pad._lights == [TirePad.Light.ACTIVE, TirePad.Light.OFF, TirePad.Light.OFF],
+			"TANK starts on SPECIAL_1 TRACKS and lights WRENCH LED")
+	for _k in 4:
+		_touch(0, wrench_pt, true)
+		_touch(0, Vector2.ZERO, false)
+	game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.SPECIAL_2 and shop.special_action == Vehicles.Action.FILL
+			and pad._lights == [TirePad.Light.OFF, TirePad.Light.OFF, TirePad.Light.ACTIVE],
+			"4 wrench taps move TANK to SPECIAL_2 CORK and light PUMP LED")
+	_touch(0, pump_pt, true)
+	guard = 0
+	while shop.stage != TireShop.Stage.NONE and guard < 180:
+		game.step(1.0 / 60.0)
+		guard += 1
+	_touch(0, Vector2.ZERO, false)
+	_check(shop.stage == TireShop.Stage.NONE and game.points > pts_before, "pumping yanks TANK cork and pays bonus (%d pts)" % (game.points - pts_before))
+
+	# HELI: TIMING rotor + ALTERNATE tail (WRENCH <-> PUMP)
+	shop.seat(Vehicles.Kind.HELI, 0)
+	game.step(1.0 / 60.0)
+	shop.cursor = 0.5
+	_touch(0, patch_pt, true)
+	_touch(0, Vector2.ZERO, false)
+	game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.SPECIAL_2 and shop.special_action == Vehicles.Action.ALTERNATE,
+			"HELI rotor timing advances to ALTERNATE tail balance")
+	for step_i in 4:
+		var side_pt := wrench_pt if (step_i % 2 == 0) else pump_pt
+		_touch(0, side_pt, true)
+		_touch(0, Vector2.ZERO, false)
+		game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.NONE, "4 alternating WRENCH/PUMP taps finish HELI")
+
+	# PLANE: ALTERNATE crank + HOLD_ZONE takeoff throttle
+	shop.seat(Vehicles.Kind.PLANE, 0)
+	for step_i in 4:
+		var side_pt := wrench_pt if (step_i % 2 == 0) else pump_pt
+		_touch(0, side_pt, true)
+		_touch(0, Vector2.ZERO, false)
+		game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.SPECIAL_2 and shop.special_action == Vehicles.Action.HOLD_ZONE,
+			"cranking PLANE moves to HOLD_ZONE takeoff throttle")
+	_touch(0, pump_pt, true)
+	guard = 0
+	while shop.special_fill < (shop.special_zone_min + shop.special_zone_max) * 0.5 and guard < 180:
+		game.step(1.0 / 60.0)
+		guard += 1
+	_touch(0, Vector2.ZERO, false)
+	game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.NONE, "releasing throttle in green launches PLANE")
+
+	# DRONE: TAP_MID duct tape + TIMING parcel lock
+	shop.seat(Vehicles.Kind.DRONE, 0)
+	for _k in 3:
+		_touch(0, patch_pt, true)
+		_touch(0, Vector2.ZERO, false)
+	_check(shop.stage == TireShop.Stage.SPECIAL_2 and shop.special_action == Vehicles.Action.TIMING,
+			"3 PATCH taps tape DRONE and move to PARCEL timing")
+	shop.cursor = 0.5
+	shop.press_patch()
+	_check(shop.stage == TireShop.Stage.NONE, "timing hit finishes DRONE")
+
+	# UFO: ALTERNATE alien wires + SIMON 3-button code across WRENCH/PATCH/PUMP
+	shop.seat(Vehicles.Kind.UFO, 0)
+	for step_i in 4:
+		var side_pt := wrench_pt if (step_i % 2 == 0) else pump_pt
+		_touch(0, side_pt, true)
+		_touch(0, Vector2.ZERO, false)
+		game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.SPECIAL_2 and shop.special_action == Vehicles.Action.SIMON and shop.simon_demo_left > 0.0,
+			"UFO wires advance to SIMON code and play demo flash")
+	while shop.simon_demo_left > 0.0:
+		game.step(1.0 / 60.0)
+	var btn_pts: Array[Vector2] = [wrench_pt, patch_pt, pump_pt]
+	# wrong button triggers replay demo
+	var wrong_btn := (shop.simon_seq[0] + 1) % 3
+	_touch(0, btn_pts[wrong_btn], true)
+	_touch(0, Vector2.ZERO, false)
+	game.step(1.0 / 60.0)
+	_check(shop.simon_demo_left > 0.0 and shop.special_done == 0, "wrong UFO code button replays the signal demo")
+	while shop.simon_demo_left > 0.0:
+		game.step(1.0 / 60.0)
+	var seq := shop.simon_seq.duplicate()
+	for code_btn: int in seq:
+		_touch(0, btn_pts[code_btn], true)
+		_touch(0, Vector2.ZERO, false)
+		game.step(1.0 / 60.0)
+	_check(shop.stage == TireShop.Stage.NONE, "repeating 3-button alien code beams UFO away")
+
+	# 5. Pause freezes everything & cancels pumping
 	shop.seat(Vehicles.Kind.TRUCK, 0)
 	shop._enter_pump(false)
 	_touch(0, pump_pt, true)
@@ -5765,7 +5866,10 @@ func _test_workshop() -> void:
 			shop.press_wrench()
 		if bot.patch_tap:
 			shop.press_patch()
-		if bot.pump_hold and not was_pumping:
+		if bot.pump_tap:
+			shop.pump_down()
+			shop.pump_up()
+		elif bot.pump_hold and not was_pumping:
 			shop.pump_down()
 		elif not bot.pump_hold and was_pumping:
 			shop.pump_up()
@@ -5785,7 +5889,8 @@ func _test_workshop() -> void:
 			await process_frame
 	game.set_physics_process(true)
 	_check(places.size() == PatchPlaces.ALL.size(), "the stall moves through all %d places (%d fixed, %.0f s)" % [places.size(), shop.fixed, time])
-	_check(seen_kinds.size() >= 6, "nearly every vehicle class visits the stall (%d of %d)" % [seen_kinds.size(), Vehicles.Kind.size()])
+	_check(seen_kinds.size() >= 15 and seen_kinds.has(Vehicles.Kind.TANK) and seen_kinds.has(Vehicles.Kind.HELI) and seen_kinds.has(Vehicles.Kind.UFO),
+			"nearly every regular & special vehicle visits (%d of %d)" % [seen_kinds.size(), Vehicles.Kind.size()])
 	_check(sudden < 0.02, "the light changes gradually (%.3f)" % sudden)
 	_check(slow <= 3, "a step does not take long (%d slow steps)" % slow)
 	await _frames(3)
@@ -6016,9 +6121,14 @@ func _test_artstyle() -> void:
 	for kind: Vehicles.Kind in Vehicles.Kind.values():
 		fleet[PatchFactory.vehicle(kind).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]] = kind
 		heaviest = maxi(heaviest, _triangles(PatchFactory.vehicle(kind)))
-	_check(fleet.size() == Vehicles.Kind.size() and heaviest <= 500, "every tire-shop vehicle has its own silhouette (up to %d triangles)" % heaviest)
+	_check(fleet.size() == Vehicles.Kind.size() and heaviest <= 500, "all %d tire-shop vehicles have unique silhouettes (up to %d triangles)" % [fleet.size(), heaviest])
+	var heaviest_bench := 0
+	for kind: Vehicles.Kind in Vehicles.SPECIAL:
+		heaviest_bench = maxi(heaviest_bench, _triangles(PatchFactory.special_bench(kind)))
 	var bench_tris := _triangles(PatchFactory.workbench()) + _triangles(PatchFactory.tire()) + _triangles(PatchFactory.rim()) + _triangles(PatchFactory.wrench()) + _triangles(PatchFactory.patch_clamp()) + _triangles(PatchFactory.pump_body()) + _triangles(PatchFactory.pump_handle())
-	_check(_triangles(PatchFactory.tent()) <= 120 and bench_tris <= 600, "roadside tent and workbench stay light (%d, %d)" % [_triangles(PatchFactory.tent()), bench_tris])
+	_check(_triangles(PatchFactory.tent()) <= 120 and bench_tris <= 600 and heaviest_bench <= 240
+			and _triangles(PatchFactory.rotor_blades()) <= 60 and _triangles(PatchFactory.prop_blade()) <= 60 and _triangles(PatchFactory.ufo_ring()) <= 120,
+			"roadside tent, workbench & special props stay light (%d, %d, special up to %d)" % [_triangles(PatchFactory.tent()), bench_tris, heaviest_bench])
 	for id: StringName in [&"tin_rally", &"tin_cargo", &"tin_angler", &"tin_express", &"tin_signal", &"tin_diner", &"tin_vault", &"tin_copter", &"tin_pinball", &"tin_marble", &"tin_boxer", &"tin_fire", &"tin_castle", &"tin_beat", &"tin_kite", &"tin_trapeze", &"tin_central", &"tin_safari", &"tin_rocket", &"tin_patch", &"home"]:
 		await _insert(id)
 		_check_look()

@@ -72,7 +72,7 @@ class RowMarks extends Control:
 func _ready() -> void:
 	var strip := _make_strip()
 	strip.add_theme_constant_override("separation", 5)
-	var name_label := UiStyle.label("AWIKWOKBOXX", 2, UiStyle.AMBER)
+	var name_label := UiStyle.label("ONEBOXX", 2, UiStyle.AMBER)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strip.add_child(name_label)
@@ -445,7 +445,7 @@ func _make_splash() -> void:
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_splash.add_child(stack)
 	var all_letters: Array = []
-	for line: Array in [["AWIKWOK", 5, UiStyle.INK], ["BOXX", 7, UiStyle.AMBER]]:
+	for line: Array in [["ONE", 7, UiStyle.INK], ["BOXX", 7, UiStyle.AMBER]]:
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 0)

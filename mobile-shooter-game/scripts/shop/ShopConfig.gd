@@ -4,7 +4,7 @@ extends RefCounted
 # what has to match the store and the ad account. see section 11 of the style guide
 
 # one product, bought once: no more ads, and the special games
-const PRODUCT := "awikwokboxx_full"
+const PRODUCT := "oneboxx_full"
 # google's own ids for trying things out. replace them before the release, never click on real ads
 const AD_UNITS := {
 	"Android": "ca-app-pub-3940256099942544/1033173712",

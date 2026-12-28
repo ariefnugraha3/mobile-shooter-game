@@ -250,12 +250,12 @@ static func _blocks() -> ArrayMesh:
 	if mesh != null:
 		return mesh
 	var st := MeshFactory.begin()
-	var word := "AWIKWOKBOXX"
-	var turns := [0.10, -0.08, 0.12, -0.10, 0.07, -0.11, 0.09, -0.12, 0.08, -0.09, 0.11]
+	var word := "ONEBOXX"
+	var turns := [0.10, -0.08, 0.12, -0.10, 0.08, -0.09, 0.11]
 	for i in word.length():
 		var turned := Basis(Vector3.UP, turns[i])
 		var at := Vector3((i - (word.length() - 1) * 0.5) * 0.74, 0.34, 0.3)
-		var paint := UiStyle.INK.darkened(0.08) if i < 7 else UiStyle.AMBER.darkened(0.06)
+		var paint := UiStyle.INK.darkened(0.08) if i < 3 else UiStyle.AMBER.darkened(0.06)
 		MeshFactory.box(st, at, Vector3.ONE * 0.64, paint, Vector2.ONE, turned)
 		var lines: PackedStringArray = PixelFont.GLYPHS[word[i]].split("/")
 		var dot := 0.072

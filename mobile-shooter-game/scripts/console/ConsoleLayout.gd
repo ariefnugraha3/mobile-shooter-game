@@ -4,7 +4,7 @@ extends Control
 const EDGE := 9
 const BRAND_HALF_WIDTH := 170.0
 # on a two-tone shell the seam runs between the halves
-const BRAND := ["AWIKWOK", "BOXX"]
+const BRAND := ["ONE", "BOXX"]
 const MAX_RENDER_SCALE := 1.5
 
 var skin: Dictionary

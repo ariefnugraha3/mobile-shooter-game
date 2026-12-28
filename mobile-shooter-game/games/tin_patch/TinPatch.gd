@@ -1,8 +1,8 @@
 class_name TinPatch
 extends Cartridge
 
-# roadside tire repair stall: unbolt, press rubber patch on the mark, and pump PSI to green
-# before impatient drivers honk and leave
+# roadside tire repair stall: unbolt, press rubber patch on the mark, pump PSI to green,
+# and handle 10 absurd special visitors (train, heli, drone, plane, ship, tank, dozer, forklift, cart, ufo)
 
 signal state_changed(state: State)
 signal pause_changed(paused: bool)
@@ -16,7 +16,7 @@ const MAX_DELTA := 0.05
 const VEHICLES_PER_PLACE := 6
 const LOST_TIME := 1.45
 const TEACH := 3
-const DEMO_CAP := 14
+const DEMO_CAP := 18
 const EASE_IN_TIME := 0.8
 const EASE_IN_FROM := 0.15
 
@@ -56,12 +56,17 @@ func _ready() -> void:
 	street.arrived.connect(func() -> void: announced.emit(street.place_name()))
 	_entities.add_child(vehicles)
 	_entities.add_child(bench)
-	# warm up all 7 vehicle meshes once at cartridge boot so mid-run spawns never stall
+	# warm up all 17 vehicle & special workbench meshes once at boot so mid-run spawns never stall
 	for k: Vehicles.Kind in Vehicles.Kind.values():
 		PatchFactory.vehicle(k)
+		if Vehicles.is_special(k):
+			PatchFactory.special_bench(k)
+	shop.arrived.connect(_on_arrived)
 	shop.bolt_removed.connect(_on_bolt_removed)
 	shop.patched.connect(_on_patched)
 	shop.pumped.connect(_on_pumped)
+	shop.special_acted.connect(_on_special_acted)
+	shop.simon_ping.connect(_on_simon_ping)
 	shop.exploded.connect(_on_exploded)
 	shop.mistook.connect(_on_mistook)
 	shop.finished.connect(_on_finished)
@@ -69,6 +74,7 @@ func _ready() -> void:
 	shop.star_restored.connect(_on_star_restored)
 	pad.wrench.tapped.connect(_on_wrench_tap)
 	pad.patch.tapped.connect(_on_patch_tap)
+	pad.pump.tapped.connect(_on_pump_tap)
 	_camera.position = CAM_BASE
 	_camera.rotation = Vector3(CAM_PITCH, 0.0, 0.0)
 	_begin(DEMO_CAP)
@@ -91,7 +97,10 @@ func _physics_process(delta: float) -> void:
 			shop.press_wrench()
 		if _bot.patch_tap:
 			shop.press_patch()
-		if _bot.pump_hold and not _was_pumping:
+		if _bot.pump_tap:
+			shop.pump_down()
+			shop.pump_up()
+		elif _bot.pump_hold and not _was_pumping:
 			shop.pump_down()
 		elif not _bot.pump_hold and _was_pumping:
 			shop.pump_up()
@@ -109,9 +118,10 @@ func step(delta: float) -> void:
 	var held := pad.pump.is_held
 	if held and not _was_pumping:
 		shop.pump_down()
+		_was_pumping = true
 	elif not held and _was_pumping:
 		shop.pump_up()
-	_was_pumping = held
+		_was_pumping = false
 	_run(delta)
 
 
@@ -127,7 +137,24 @@ func advice() -> String:
 	if state != State.PLAYING or phase == Phase.DRIVING or phase == Phase.LOST:
 		return ""
 	if shop.overpressure_left > 0.0:
-		return "OVERPUMPED!"
+		return "OVERREVVED!" if shop.is_special_stage() else "OVERPUMPED!"
+	if shop.is_special_stage():
+		match shop.special_action:
+			Vehicles.Action.TAP_LEFT:
+				return "TAP WRENCH!"
+			Vehicles.Action.TAP_MID:
+				return "TAP PATCH!"
+			Vehicles.Action.TIMING:
+				return "TAP PATCH ON GREEN"
+			Vehicles.Action.ALTERNATE:
+				return "TAP WRENCH!" if shop.special_expect == 0 else "TAP PUMP!"
+			Vehicles.Action.HOLD_ZONE:
+				return "RELEASE!" if shop.special_fill >= shop.special_zone_min else "HOLD PUMP!"
+			Vehicles.Action.FILL:
+				return "TAP OR HOLD PUMP!"
+			Vehicles.Action.SIMON:
+				return "WATCH CODE..." if shop.simon_demo_left > 0.0 else "REPEAT CODE %d/3" % (shop.special_done + 1)
+		return ""
 	if shop.fixed >= TEACH:
 		return ""
 	match shop.stage:
@@ -237,7 +264,7 @@ func _run(delta: float) -> void:
 	vehicles.show_shop(shop, delta)
 	bench.show_shop(shop, delta)
 	if state == State.PLAYING and (phase == Phase.WORKING or phase == Phase.PACKING):
-		pad.set_stage(int(shop.stage) - 1 if shop.stage != TireShop.Stage.NONE else -1)
+		pad.set_lights(shop.pad_lights())
 	else:
 		pad.set_stage(-1)
 	_hurt = maxf(_hurt - delta * 2.4, 0.0)
@@ -252,6 +279,22 @@ func _on_wrench_tap() -> void:
 func _on_patch_tap() -> void:
 	if is_simulating() and (phase == Phase.WORKING or phase == Phase.PACKING):
 		shop.press_patch()
+
+
+func _on_pump_tap() -> void:
+	if is_simulating() and (phase == Phase.WORKING or phase == Phase.PACKING):
+		shop.pump_down()
+		_was_pumping = true
+
+
+func _on_arrived(c: TireShop.Customer) -> void:
+	if state != State.PLAYING or not Vehicles.is_special(c.kind):
+		return
+	var spec: Dictionary = Vehicles.SPECS[c.kind]
+	_sound(spec.arrive_sfx, 1.0)
+	var banner_txt := String(spec.banner)
+	if banner_txt != "":
+		noted.emit(banner_txt)
 
 
 func _on_bolt_removed(done: int, _total: int, is_double: bool) -> void:
@@ -282,6 +325,24 @@ func _on_pumped(ratio: float) -> void:
 	_sound(&"pump", 0.85 + ratio * 0.5)
 
 
+func _on_special_acted(verb: String, stage_done: bool, is_perfect: bool) -> void:
+	bench.kick_special()
+	var at := WorkbenchView.BENCH_POS + WorkbenchView.WHEEL_POS + Vector3(0.0, 0.42, 0.0)
+	if stage_done:
+		vfx.spark(at, PatchFactory.BRASS if is_perfect else Color("63d672"), 1.25)
+		_sound(&"ship" if is_perfect else &"link", 1.1 if is_perfect else 1.0)
+		if state == State.PLAYING and verb != "":
+			noted.emit(verb)
+	else:
+		vfx.spark(at, PatchFactory.BRASS, 0.85)
+		_sound(&"clank", 0.98 + shop.special_done * 0.08)
+
+
+func _on_simon_ping(button_index: int) -> void:
+	var pitches := [0.85, 1.08, 1.32]
+	_sound(&"ring", pitches[clampi(button_index, 0, 2)])
+
+
 func _on_exploded() -> void:
 	bench.kick_error()
 	vfx.burst(WorkbenchView.BENCH_POS + WorkbenchView.WHEEL_POS + Vector3(0.0, 0.35, 0.0), PatchFactory.RED, 1.35)
@@ -291,7 +352,7 @@ func _on_exploded() -> void:
 	_hurt = 0.85
 	_sound(&"explosion")
 	_sound(&"hiss")
-	noted.emit("BOOM! TOO MUCH AIR")
+	noted.emit("TOO MUCH GAS!" if shop.is_special_stage() else "BOOM! TOO MUCH AIR")
 
 
 func _on_mistook(_reason: StringName) -> void:
@@ -305,8 +366,12 @@ func _on_mistook(_reason: StringName) -> void:
 func _on_finished(c: TireShop.Customer, gained: int, is_perfect: bool, speed_tip: bool) -> void:
 	here += 1
 	points += gained
-	vfx.spark(vehicles.world_head(c), PatchFactory.BRASS, 1.3)
-	_sound(&"ding", 1.05 if is_perfect else 0.96)
+	vfx.spark(vehicles.world_head(c), PatchFactory.BRASS, 1.35)
+	var spec: Dictionary = Vehicles.SPECS[c.kind]
+	if Vehicles.is_special(c.kind):
+		_sound(spec.depart_sfx, 1.05)
+	else:
+		_sound(&"ding", 1.05 if is_perfect else 0.96)
 	if state != State.PLAYING:
 		return
 	if speed_tip:
