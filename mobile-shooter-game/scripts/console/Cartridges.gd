@@ -5,7 +5,7 @@ extends RefCounted
 
 const HOME := &"home"
 const SHELF := {
-	"id": HOME, "title": "ONEBOXX", "scene": "res://games/home/Home.tscn",
+	"id": HOME, "title": "ONEBOXX MANYGAMES", "scene": "res://games/home/Home.tscn",
 	"pad": preload("res://scripts/console/pads/ButtonPad.gd"),
 }
 # controls: printed on the shelf, emblem: Node3D shown with the cartridge, is_special: comes with

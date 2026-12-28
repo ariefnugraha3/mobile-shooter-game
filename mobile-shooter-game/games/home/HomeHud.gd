@@ -4,7 +4,7 @@ extends GameHud
 # the menu needs a moment to know its height
 signal resized
 
-const LOGO_STEP := 0.09
+const LOGO_STEP := 0.07
 const PADDING := 8.0
 const SETTINGS_CARD_SIZE := Vector2(264, 294)
 
@@ -72,10 +72,14 @@ class RowMarks extends Control:
 func _ready() -> void:
 	var strip := _make_strip()
 	strip.add_theme_constant_override("separation", 5)
-	var name_label := UiStyle.label("ONEBOXX", 2, UiStyle.AMBER)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strip.add_child(name_label)
+	var brand_col := _column(strip)
+	brand_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_top := UiStyle.label("ONEBOXX", 1, UiStyle.AMBER)
+	name_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	brand_col.add_child(name_top)
+	var name_bot := UiStyle.label("MANYGAMES", 1, UiStyle.INK)
+	name_bot.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	brand_col.add_child(name_bot)
 	_no_ads = UiStyle.button("NO ADS", 2)
 	_no_ads.touch_margin = 6.0
 	for state: String in ["normal", "hover", "pressed"]:
@@ -445,7 +449,7 @@ func _make_splash() -> void:
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_splash.add_child(stack)
 	var all_letters: Array = []
-	for line: Array in [["ONE", 7, UiStyle.INK], ["BOXX", 7, UiStyle.AMBER]]:
+	for line: Array in [["ONEBOXX", 5, UiStyle.AMBER], ["MANYGAMES", 4, UiStyle.INK]]:
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 0)

@@ -250,23 +250,32 @@ static func _blocks() -> ArrayMesh:
 	if mesh != null:
 		return mesh
 	var st := MeshFactory.begin()
-	var word := "ONEBOXX"
-	var turns := [0.10, -0.08, 0.12, -0.10, 0.08, -0.09, 0.11]
-	for i in word.length():
-		var turned := Basis(Vector3.UP, turns[i])
-		var at := Vector3((i - (word.length() - 1) * 0.5) * 0.74, 0.34, 0.3)
-		var paint := UiStyle.INK.darkened(0.08) if i < 3 else UiStyle.AMBER.darkened(0.06)
-		MeshFactory.box(st, at, Vector3.ONE * 0.64, paint, Vector2.ONE, turned)
-		var lines: PackedStringArray = PixelFont.GLYPHS[word[i]].split("/")
-		var dot := 0.072
-		for y in lines.size():
-			for x in lines[y].length():
-				if lines[y][x] != "#":
-					continue
-				var low := Vector3((x - lines[y].length() * 0.5) * dot, (3.5 - y - 1.0) * dot, 0.33)
-				var corners: Array[Vector3] = []
-				for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
-					corners.append(at + turned * (low + Vector3(corner.x, corner.y, 0) * dot))
-				MeshFactory.tri(st, corners[0], corners[1], corners[2], Color("2a3048"), at)
-				MeshFactory.tri(st, corners[0], corners[2], corners[3], Color("2a3048"), at)
+	var rows_data := [
+		{"word": "MANYGAMES", "y": 0.34, "z": 0.30, "paint": UiStyle.INK.darkened(0.08),
+			"turns": [0.09, -0.07, 0.11, -0.09, 0.06, -0.10, 0.08, -0.11, 0.07]},
+		{"word": "ONEBOXX", "y": 1.00, "z": 0.26, "paint": UiStyle.AMBER.darkened(0.06),
+			"turns": [-0.08, 0.10, -0.06, 0.11, -0.09, 0.08, -0.10]},
+	]
+	for entry: Dictionary in rows_data:
+		var word: String = entry.word
+		var turns: Array = entry.turns
+		var paint: Color = entry.paint
+		var by: float = entry.y
+		var bz: float = entry.z
+		for i in word.length():
+			var turned := Basis(Vector3.UP, float(turns[i]))
+			var at := Vector3((i - (word.length() - 1) * 0.5) * 0.74, by, bz)
+			MeshFactory.box(st, at, Vector3.ONE * 0.64, paint, Vector2.ONE, turned)
+			var lines: PackedStringArray = PixelFont.GLYPHS[word[i]].split("/")
+			var dot := 0.072
+			for y in lines.size():
+				for x in lines[y].length():
+					if lines[y][x] != "#":
+						continue
+					var low := Vector3((x - lines[y].length() * 0.5) * dot, (3.5 - y - 1.0) * dot, 0.33)
+					var corners: Array[Vector3] = []
+					for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+						corners.append(at + turned * (low + Vector3(corner.x, corner.y, 0) * dot))
+					MeshFactory.tri(st, corners[0], corners[1], corners[2], Color("2a3048"), at)
+					MeshFactory.tri(st, corners[0], corners[2], corners[3], Color("2a3048"), at)
 	return MeshFactory.store("letter_blocks", st)
