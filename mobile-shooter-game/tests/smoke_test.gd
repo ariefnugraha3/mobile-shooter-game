@@ -6430,11 +6430,36 @@ func _test_sound() -> void:
 	var bgm_peak := 0.0
 	var bgm_level := -INF
 	var music_bus_db := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))
+	var seen_grooves := {}
+	var seen_bpms := {}
+	var seen_keys := {}
+	var seen_chords := {}
+	var seen_rhythms := {}
+	var seen_sigs := {}
+	var bgm_dupes := []
 	for id: StringName in ConsoleBgm.theme_ids():
+		var spec: Dictionary = ConsoleBgm.THEMES[id]
+		var key_sig := "%d:%s" % [int(spec.root), str(spec.scale)]
+		var chord_sig := str(spec.chords)
+		var rhythm_sig := str(ConsoleBgm.MOTIF_RHYTHMS[spec.groove])
+		if seen_grooves.has(spec.groove): bgm_dupes.append("%s:groove" % id)
+		if seen_bpms.has(spec.bpm): bgm_dupes.append("%s:bpm" % id)
+		if seen_keys.has(key_sig): bgm_dupes.append("%s:key" % id)
+		if seen_chords.has(chord_sig): bgm_dupes.append("%s:chords" % id)
+		if seen_rhythms.has(rhythm_sig): bgm_dupes.append("%s:rhythm" % id)
+		seen_grooves[spec.groove] = true
+		seen_bpms[spec.bpm] = true
+		seen_keys[key_sig] = true
+		seen_chords[chord_sig] = true
+		seen_rhythms[rhythm_sig] = true
 		var bar_frames := ConsoleBgm.render_bar(id, 0)
+		var wave_sig := "%d:%.4f:%.4f" % [bar_frames.size(), bar_frames[bar_frames.size() / 3].x, bar_frames[bar_frames.size() * 2 / 3].x]
+		if seen_sigs.has(wave_sig): bgm_dupes.append("%s:wave" % id)
+		seen_sigs[wave_sig] = true
 		for frame in bar_frames:
 			bgm_peak = maxf(bgm_peak, maxf(absf(frame.x), absf(frame.y)))
 		bgm_level = maxf(bgm_level, _level_of(bar_frames) + ConsoleBgm.BASE_DB + music_bus_db)
+	_check(bgm_dupes.is_empty(), "every single BGM theme has unique groove, BPM, key/scale, chords, rhythm & waveform %s" % [bgm_dupes])
 	_check(bgm_peak < MusicPlayer.PEAK and bgm_level <= loudness[&"hurt"] - 12.0,
 			"all %d BGM themes stay unclipped and >= 12 dB below hurt (peak %.2f, %.1f vs %.1f dB)" % [
 				ConsoleBgm.theme_ids().size(), bgm_peak, bgm_level, loudness[&"hurt"]])
