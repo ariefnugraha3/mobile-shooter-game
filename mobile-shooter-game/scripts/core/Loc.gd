@@ -52,8 +52,8 @@ const STRINGS := {
 	&"open_short": {&"en": "OPEN", &"id": "BUKA"},
 	&"settings_nav": {&"en": "OK: SELECT   BACK: EXIT", &"id": "OK: PILIH  BALIK: KELUAR"},
 	&"remove_ads_desc": {
-		&"en": "UNLOCK %d SPECIAL\nGAMES AND REMOVE\nALL ADS. PAY ONCE,\nYOURS FOR GOOD.",
-		&"id": "BUKA %d GAME SPESIAL\nDAN HAPUS SEMUA\nIKLAN. BAYAR SEKALI\nUNTUK SELAMANYA.",
+		&"en": "REMOVE ALL ADS.\nPAY ONCE,\nYOURS FOR GOOD.",
+		&"id": "HAPUS SEMUA IKLAN.\nBAYAR SEKALI\nUNTUK SELAMANYA.",
 	},
 	&"remove_ads_confirm": {
 		&"en": "PRESS OK TO BUY",
@@ -93,9 +93,9 @@ const STRINGS := {
 	&"restore": {&"en": "RESTORE PURCHASE", &"id": "PULIHKAN BELI"},
 	&"one_moment": {&"en": "ONE MOMENT", &"id": "SEBENTAR"},
 	&"not_now": {&"en": "NOT NOW", &"id": "NANTI SAJA"},
-	&"whole_box": {&"en": "THE WHOLE BOX", &"id": "PAKET LENGKAP"},
-	&"special_count": {&"en": "%d SPECIAL GAMES", &"id": "%d GAME SPESIAL"},
-	&"offer_footer": {&"en": "AND NO MORE ADS.\nPAID ONCE, YOURS FOR GOOD", &"id": "DAN BEBAS IKLAN.\nBAYAR SEKALI, SELAMANYA"},
+	&"whole_box": {&"en": "REMOVE ADS", &"id": "HAPUS IKLAN"},
+	&"special_count": {&"en": "ALL GAMES FREE", &"id": "SEMUA GAME GRATIS"},
+	&"offer_footer": {&"en": "ALL 21 GAMES FREE.\nNO ADS AFTER EJECT", &"id": "21 GAME GRATIS.\nTANPA IKLAN KELUAR"},
 
 	# common game hud buttons & labels
 	&"start": {&"en": "START", &"id": "MULAI"},

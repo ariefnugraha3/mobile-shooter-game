@@ -18,7 +18,7 @@ const COUNT := 5
 const GREEN := 0.2
 const RED := 0.38
 # when each of them wakes up, in the order they do
-const WAKES := {System.THRUST: 0.0, System.AIR: 12.0, System.TILT: 32.0, System.STEAM: 58.0, System.HEAT: 88.0}
+const WAKES := {System.THRUST: 0.0, System.AIR: 8.0, System.TILT: 22.0, System.STEAM: 42.0, System.HEAT: 66.0}
 
 const FASTER := 0.0076
 const THRUST_GAIN := 0.21
@@ -31,11 +31,11 @@ const STEAM_RISE := 0.042
 const STEAM_VENT := 0.46
 const VENT_TIME := 0.22
 
-const WEAR := 0.031
-const REPAIR := 0.01
-const KNOCKS_FROM := 95.0
-const KNOCK_WARN := 1.3
-const KNOCK := 0.3
+const WEAR := 0.062
+const REPAIR := 0.008
+const KNOCKS_FROM := 55.0
+const KNOCK_WARN := 1.2
+const KNOCK := 0.36
 const STREAK_TIME := 6.0
 const MOST_TIMES := 5
 const POINTS := 6.0
@@ -82,14 +82,14 @@ var _knock_in := 0.0
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	base_pace = float(Difficulty.pick(level, 0.72, 1.0, 1.32))
-	faster = float(Difficulty.pick(level, 0.005, FASTER, 0.011))
+	base_pace = float(Difficulty.pick(level, 0.78, 1.05, 1.35))
+	faster = float(Difficulty.pick(level, 0.006, FASTER, 0.012))
 	wake_scale = float(Difficulty.pick(level, 1.35, 1.0, 0.65))
-	wear = float(Difficulty.pick(level, 0.018, WEAR, 0.048))
-	repair = float(Difficulty.pick(level, 0.018, REPAIR, 0.006))
-	knocks_from = float(Difficulty.pick(level, 125.0, KNOCKS_FROM, 60.0))
-	knock_warn = float(Difficulty.pick(level, 1.8, KNOCK_WARN, 0.9))
-	knock_hit = float(Difficulty.pick(level, 0.22, KNOCK, 0.36))
+	wear = float(Difficulty.pick(level, 0.04, WEAR, 0.088))
+	repair = float(Difficulty.pick(level, 0.012, REPAIR, 0.004))
+	knocks_from = float(Difficulty.pick(level, 95.0, KNOCKS_FROM, 35.0))
+	knock_warn = float(Difficulty.pick(level, 1.6, KNOCK_WARN, 0.85))
+	knock_hit = float(Difficulty.pick(level, 0.28, KNOCK, 0.44))
 	knock_span = Difficulty.pick(level, Vector2(16.0, 24.0), Vector2(13.0, 20.0), Vector2(9.0, 15.0))
 
 

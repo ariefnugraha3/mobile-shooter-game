@@ -146,9 +146,8 @@ func _show_game(index: int) -> void:
 	_title.add_theme_font_size_override("font_size", PixelFont.SIZE * scale)
 	_title.add_theme_constant_override("shadow_offset_x", scale)
 	_title.add_theme_constant_override("shadow_offset_y", scale)
-	var is_locked := _home.is_locked(game)
-	_best.text = Loc.t(&"special_game") if is_locked else Loc.t(&"best_fmt") % _console.save.best_of(game.id)
-	_best.add_theme_color_override("font_color", UiStyle.AMBER if game.has("is_special") else UiStyle.INK)
+	_best.text = Loc.t(&"best_fmt") % _console.save.best_of(game.id)
+	_best.add_theme_color_override("font_color", UiStyle.INK)
 	_no_ads.text = Loc.t(&"no_ads")
 	_no_ads.visible = not _console.shop.is_owned
 	var ctrl_key := StringName("ctrl_%s" % String(game.id))

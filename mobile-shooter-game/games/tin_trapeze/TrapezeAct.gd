@@ -36,21 +36,21 @@ const CLEAN := 0.72
 const CLOSE := 0.9
 const TURN_TIME := 0.62
 
-const CHEER_START := 0.8
-const DRAIN := 0.018
-const DRAIN_MORE := 0.0003
-const CATCH_CHEER := 0.16
-const TURN_CHEER := 0.035
-const CLEAN_CHEER := 0.05
-const HOOP_CHEER := 0.05
-const FALL_COST := 0.24
+const CHEER_START := 0.72
+const DRAIN := 0.032
+const DRAIN_MORE := 0.0005
+const CATCH_CHEER := 0.11
+const TURN_CHEER := 0.03
+const CLEAN_CHEER := 0.04
+const HOOP_CHEER := 0.04
+const FALL_COST := 0.42
 const CLIMB_TIME := 1.5
 const MAX_LIVES := 3
-const RECOVER_STREAK := 8
+const RECOVER_STREAK := 12
 # max seconds allowed on one bar before the monkey loses its grip
-const HANG_TIME := 6.0
-const HANG_MIN := 3.2
-const HANG_TIGHTEN := 0.04
+const HANG_TIME := 4.5
+const HANG_MIN := 2.4
+const HANG_TIGHTEN := 0.05
 
 const GAP_FROM := 4.8
 const GAP_TO := 5.85
@@ -126,16 +126,16 @@ var _catching := false
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	cheer_start = float(Difficulty.pick(level, 0.9, CHEER_START, 0.7))
-	drain_base = float(Difficulty.pick(level, 0.012, DRAIN, 0.026))
-	drain_more = float(Difficulty.pick(level, 0.00018, DRAIN_MORE, 0.00048))
-	catch_cheer = float(Difficulty.pick(level, 0.2, CATCH_CHEER, 0.12))
-	fall_cost = float(Difficulty.pick(level, 0.18, FALL_COST, 0.32))
+	cheer_start = float(Difficulty.pick(level, 0.85, CHEER_START, 0.6))
+	drain_base = float(Difficulty.pick(level, 0.02, DRAIN, 0.046))
+	drain_more = float(Difficulty.pick(level, 0.0003, DRAIN_MORE, 0.0007))
+	catch_cheer = float(Difficulty.pick(level, 0.16, CATCH_CHEER, 0.08))
+	fall_cost = float(Difficulty.pick(level, 0.28, FALL_COST, 0.55))
 	reach = float(Difficulty.pick(level, 1.65, REACH, 1.1))
 	close_time = float(Difficulty.pick(level, 1.15, CLOSE, 0.65))
 	sway_scale = float(Difficulty.pick(level, 0.55, 1.0, 1.35))
 	max_lives = int(Difficulty.pick(level, 4, MAX_LIVES, 2))
-	hang_limit = float(Difficulty.pick(level, 7.5, HANG_TIME, 4.5))
+	hang_limit = float(Difficulty.pick(level, 6.0, HANG_TIME, 3.2))
 
 
 func reset() -> void:

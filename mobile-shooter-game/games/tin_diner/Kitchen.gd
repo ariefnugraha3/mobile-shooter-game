@@ -15,13 +15,13 @@ const LEAVE_TIME := 0.7
 const LOOKS := 5
 
 # seconds a guest waits for the first part and for each one more
-const WAIT := Vector2(4.5, 1.5)
+const WAIT := Vector2(4.0, 1.3)
 # multiplies them: in the long run, on top of it at first, and how many guests that lasts
-const EASE := Vector3(1.25, 1.7, 26.0)
+const EASE := Vector3(0.92, 1.0, 18.0)
 # and this much is lost with every guest, without end
-const TIGHTEN := 0.0085
+const TIGHTEN := 0.015
 # seconds a place at the counter stays empty, at first and in the long run
-const GAP := Vector2(2.2, 0.7)
+const GAP := Vector2(1.8, 0.55)
 const GAP_GUESTS := 25.0
 const SECOND_FROM := 4
 const THIRD_FROM := 18
@@ -76,8 +76,8 @@ func reset(guests_seen := 0) -> void:
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	wait_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.78))
-	gap_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.75))
+	wait_scale = float(Difficulty.pick(level, 1.2, 0.95, 0.72))
+	gap_scale = float(Difficulty.pick(level, 1.2, 0.92, 0.7))
 	second_from = int(Difficulty.pick(level, 7, SECOND_FROM, 2))
 	third_from = int(Difficulty.pick(level, 26, THIRD_FROM, 10))
 	size_step = int(Difficulty.pick(level, 10, 7, 5))

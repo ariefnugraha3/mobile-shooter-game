@@ -13,9 +13,9 @@ enum State { MENU, PLAYING, OVER }
 enum Phase { FIGHTING, DRIVING, LOST }
 
 const MAX_DELTA := 0.05
-const BOLTS := 8
+const BOLTS := 5
 # bolts that go back in after a win
-const REPAIR := 2
+const REPAIR := 1
 const WINS_PER_PLACE := 2
 const SHORT_WAY := 15.0
 const LOST_TIME := 2.2
@@ -164,7 +164,7 @@ var _run_difficulty: Difficulty.Level = Difficulty.DEFAULT
 
 
 func max_bolts() -> int:
-	return int(Difficulty.pick(_run_difficulty, BOLTS, BOLTS, 6))
+	return int(Difficulty.pick(_run_difficulty, 6, BOLTS, 4))
 
 
 # the wagon stays where it is, only the first boxer comes in again
@@ -309,7 +309,7 @@ func _drive() -> void:
 	phase = Phase.DRIVING
 	_foe.visible = false
 	if bolts < max_bolts():
-		bolts = mini(bolts + int(Difficulty.pick(_run_difficulty, 4, REPAIR, 1)), max_bolts())
+		bolts = mini(bolts + int(Difficulty.pick(_run_difficulty, 2, REPAIR, 0)), max_bolts())
 		_sound(&"upgrade")
 	if wins % WINS_PER_PLACE == 0:
 		street.travel()

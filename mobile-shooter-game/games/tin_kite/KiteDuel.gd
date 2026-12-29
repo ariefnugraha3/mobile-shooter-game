@@ -30,20 +30,20 @@ const GUST := 0.35
 # what a line that runs does to the other one, a second
 const BITE := 0.95
 const REST_BITE := 0.08
-const HARM := 0.24
+const HARM := 0.40
 const COVER := 0.85
-const SCRAPE := 0.04
-const SHARPER := 0.011
-const TOUGHER := 0.016
+const SCRAPE := 0.08
+const SHARPER := 0.014
+const TOUGHER := 0.02
 # thread won back with a kite that was caught
-const HEAL := 0.22
+const HEAL := 0.12
 const CATCH := 1.55
 # it has to fall for a moment first
 const LOOSE_TIME := 0.55
 
-const WARN_TIME := 1.45
+const WARN_TIME := 1.15
 const WARN_LEAST := 0.65
-const REST_TIME := 2.4
+const REST_TIME := 1.85
 const REST_LEAST := 0.95
 const HOMES := [3.7, -3.7, 2.5]
 const SPECS := {
@@ -102,15 +102,15 @@ var _scraped := 0.0
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	bite = float(Difficulty.pick(level, 1.25, BITE, 0.65))
-	harm = float(Difficulty.pick(level, 0.15, HARM, 0.38))
-	scrape = float(Difficulty.pick(level, 0.02, SCRAPE, 0.08))
-	heal = float(Difficulty.pick(level, 0.3, HEAL, 0.14))
-	sharper = float(Difficulty.pick(level, 0.007, SHARPER, 0.016))
-	tougher = float(Difficulty.pick(level, 0.01, TOUGHER, 0.026))
-	warn_time = float(Difficulty.pick(level, 1.8, WARN_TIME, 1.0))
-	warn_least = float(Difficulty.pick(level, 0.9, WARN_LEAST, 0.45))
-	rest_time = float(Difficulty.pick(level, 2.8, REST_TIME, 1.6))
+	bite = float(Difficulty.pick(level, 1.2, BITE, 0.65))
+	harm = float(Difficulty.pick(level, 0.28, HARM, 0.56))
+	scrape = float(Difficulty.pick(level, 0.05, SCRAPE, 0.14))
+	heal = float(Difficulty.pick(level, 0.18, HEAL, 0.07))
+	sharper = float(Difficulty.pick(level, 0.009, SHARPER, 0.02))
+	tougher = float(Difficulty.pick(level, 0.012, TOUGHER, 0.03))
+	warn_time = float(Difficulty.pick(level, 1.5, WARN_TIME, 0.85))
+	warn_least = float(Difficulty.pick(level, 0.85, WARN_LEAST, 0.45))
+	rest_time = float(Difficulty.pick(level, 2.3, REST_TIME, 1.35))
 	rest_least = float(Difficulty.pick(level, 1.2, REST_LEAST, 0.6))
 	two_from = int(Difficulty.pick(level, 12, 8, 4))
 	three_from = int(Difficulty.pick(level, 50, 34, 18))

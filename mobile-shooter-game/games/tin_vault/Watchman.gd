@@ -11,11 +11,11 @@ const EDGE := 10.0
 # half of the lit patch, and what is added for the length of the mouse
 const WIDE := 1.7
 # seconds between rounds and pace, at first and in the long run
-const REST := Vector2(9.0, 3.2)
-const PACE := Vector2(3.0, 6.0)
-const EASE_SAFES := 12.0
-const TRICK_FROM := 3
-const TRICK_CHANCE := 0.45
+const REST := Vector2(6.0, 2.2)
+const PACE := Vector2(3.6, 6.8)
+const EASE_SAFES := 10.0
+const TRICK_FROM := 2
+const TRICK_CHANCE := 0.55
 
 var mode := Mode.AWAY
 var x := -EDGE

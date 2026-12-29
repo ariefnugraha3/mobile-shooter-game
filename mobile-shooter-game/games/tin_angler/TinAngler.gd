@@ -15,7 +15,7 @@ enum Phase { AIMING, CASTING, WAITING, BITING, FIGHTING, LANDING, LOST, SAILING 
 const MAX_DELTA := 0.05
 const MAX_HOOKS := 3
 # catches in a row that bring a hook back
-const HOOK_STREAK := 6
+const HOOK_STREAK := 9
 const STREAK_BONUS := 0.25
 const STREAK_MAX := 8
 const PLACE_CATCHES := 4
@@ -42,9 +42,9 @@ const SPLASH_SCARE := 0.8
 const ELBOW_ROOM := 3.0
 const NIBBLE_TIME := 0.32
 # seconds to strike, less with each fish
-const BITE_TIME := 1.5
-const BITE_SHRINK := 0.96
-const MIN_BITE := 0.42
+const BITE_TIME := 1.15
+const BITE_SHRINK := 0.935
+const MIN_BITE := 0.38
 const PERFECT_TIME := 0.32
 const LAND_TIME := 1.5
 const LOST_TIME := 1.3
@@ -519,7 +519,7 @@ func _land() -> void:
 	_sound(&"ship", 1.0 + mini(streak - 1, 6) * 0.08)
 	announced.emit("%.1f KG" % fish.kilos)
 	noted.emit("+%d" % worth if streak == 1 else "+%d  %d IN A ROW" % [worth, streak])
-	if streak % int(diff(4, HOOK_STREAK, 8)) == 0 and hooks < max_hooks():
+	if streak % int(diff(6, HOOK_STREAK, 12)) == 0 and hooks < max_hooks():
 		hooks += 1
 		noted.emit("+%d  HOOK BACK!" % worth)
 

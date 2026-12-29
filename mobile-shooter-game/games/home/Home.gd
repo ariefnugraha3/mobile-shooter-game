@@ -211,9 +211,9 @@ func launch() -> void:
 	_shelf.take_out(LAUNCH_TIME).finished.connect(console.insert.bind(games[index].id))
 
 
-# a special game nobody has paid for yet
-func is_locked(game: Dictionary) -> bool:
-	return game.has("is_special") and not console.shop.is_owned
+# all games are free and unlocked
+func is_locked(_game: Dictionary) -> bool:
+	return false
 
 
 # boards that are not all in view at once

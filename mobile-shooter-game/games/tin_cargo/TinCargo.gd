@@ -17,8 +17,8 @@ const MAX_DELTA := 0.05
 const LOAD_FROM := 5
 const LOAD_TO := 9
 # seconds a crate waits on the hook on the first level, and how much of that is left on each next one
-const HOOK_TIME := 7.0
-const HOOK_SHRINK := 0.955
+const HOOK_TIME := 5.2
+const HOOK_SHRINK := 0.935
 const HOOK_GAP := 0.45
 # a tap this soon was still meant for the crate before
 const DROP_GUARD := 0.14
@@ -32,9 +32,9 @@ const TOP_HEAVY := 0.06
 const STIFFNESS := 14.0
 const DAMPING := 4.4
 const KICK := 0.16
-const WARN := deg_to_rad(8.0)
-const LIMIT := deg_to_rad(15.0)
-const LIMIT_TIME := 0.35
+const WARN := deg_to_rad(7.0)
+const LIMIT := deg_to_rad(13.0)
+const LIMIT_TIME := 0.28
 const MAX_TOP := 7.0
 # height of the waves in port and at sea, growing without end
 const PORT_SWELL := Vector2(0.4, 0.11)
@@ -46,8 +46,8 @@ const TROLLEY_PUSH := 70.0
 # hangs from the hook at sea, to trim the ship with
 const WEIGHT := 3.0
 
-const MAX_BUOYS := 3
-const BUOY_GROUP := 5
+const MAX_BUOYS := 2
+const BUOY_GROUP := 7
 const LAND_POINTS := 10
 const GROUP_POINTS := 50
 const STEADY_POINTS := 100
@@ -178,7 +178,7 @@ func patience() -> float:
 
 
 func max_buoys() -> int:
-	return int(diff(4, MAX_BUOYS, 2))
+	return int(diff(3, MAX_BUOYS, 1))
 
 
 func _hook_time() -> float:
@@ -511,7 +511,7 @@ func _rock(delta: float) -> void:
 	if phase == Phase.LOST or state == State.OVER:
 		return
 	_over_limit = _over_limit + delta if absf(tilt) > LIMIT else 0.0
-	if _over_limit > float(diff(0.55, LIMIT_TIME, 0.22)):
+	if _over_limit > float(diff(0.42, LIMIT_TIME, 0.18)):
 		_capsize("CAPSIZED")
 
 

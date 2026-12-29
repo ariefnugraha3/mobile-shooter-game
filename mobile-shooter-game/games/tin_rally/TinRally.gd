@@ -25,15 +25,15 @@ const SOFT_DRAG := 30.0
 const WALL := 10.0
 const KMH := 4.0
 
-const START_TIME := 30.0
-const MAX_HP := 5
+const START_TIME := 22.0
+const MAX_HP := 3
 const WRECK_TIME := 1.15
 const WRECK_DRAG := 28.0
 const GATE_GAP := 800.0
 # average speed the clock asks for, first gate and in the long run. the second is
 # more than traffic ever allows, so every run ends
-const PACE_FROM := 30.0
-const PACE_TO := 47.0
+const PACE_FROM := 34.0
+const PACE_TO := 48.0
 const PACE_GATES := 6.0
 const TICK_FROM := 5.0
 const COUNT_TIME := 0.75
@@ -182,7 +182,7 @@ func hardness() -> float:
 
 
 func max_hp() -> int:
-	return int(diff(6, MAX_HP, 4))
+	return int(diff(4, MAX_HP, 2))
 
 
 func is_off_road() -> bool:
@@ -244,7 +244,7 @@ func _reset() -> void:
 	x = 0.0
 	yaw = 0.0
 	speed = 0.0
-	time_left = float(diff(36.0, START_TIME, 25.0))
+	time_left = float(diff(28.0, START_TIME, 18.0))
 	hp = max_hp()
 	is_wrecked = false
 	gates = 0

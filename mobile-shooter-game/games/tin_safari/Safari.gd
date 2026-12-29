@@ -27,11 +27,11 @@ const TILT := Vector2(-0.24, 0.2)
 const WIDE := 0.36
 const TELE := 0.085
 
-const FILM := 10
-const FILM_MOST := 12
+const FILM := 7
+const FILM_MOST := 9
 const LATE_COST := 3
-const CARD_TIME := 15.0
-const HURRY := 0.045
+const CARD_TIME := 11.0
+const HURRY := 0.06
 const WARN_TIME := 0.85
 const ACT_TIME := 1.9
 const SHORTER := 0.012
@@ -108,11 +108,11 @@ var _last_wish := -1
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	start_film = int(Difficulty.pick(level, 14, FILM, 8))
-	film_most = int(Difficulty.pick(level, 16, FILM_MOST, 10))
+	start_film = int(Difficulty.pick(level, 9, FILM, 5))
+	film_most = int(Difficulty.pick(level, 11, FILM_MOST, 7))
 	late_cost = int(Difficulty.pick(level, 2, LATE_COST, 4))
-	card_base = float(Difficulty.pick(level, 20.0, CARD_TIME, 11.5))
-	hurry = float(Difficulty.pick(level, 0.03, HURRY, 0.065))
+	card_base = float(Difficulty.pick(level, 15.0, CARD_TIME, 8.2))
+	hurry = float(Difficulty.pick(level, 0.038, HURRY, 0.075))
 	act_base = float(Difficulty.pick(level, 2.5, ACT_TIME, 1.45))
 	shorter = float(Difficulty.pick(level, 0.008, SHORTER, 0.018))
 	act_least = float(Difficulty.pick(level, 0.9, ACT_LEAST, 0.45))

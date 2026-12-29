@@ -13,7 +13,7 @@ signal drained
 const BALL := 0.28
 const STEP := 1.0 / 420.0
 const FASTEST := 25.0
-const PULL := Vector2(8.5, 0.5)
+const PULL := Vector2(9.6, 0.6)
 const LENGTH := 2.05
 const THICK := 0.17
 const REST := -0.5

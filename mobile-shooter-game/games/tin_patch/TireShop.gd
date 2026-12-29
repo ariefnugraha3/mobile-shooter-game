@@ -22,14 +22,14 @@ enum Mood { WAITING, WORKING, HAPPY, ANGRY }
 
 const SLOTS := 3
 const MAX_STARS := 3
-const COMEBACK := 8
+const COMEBACK := 12
 const STREAK_BONUS := 0.1
 const STREAK_MAX := 15
 const DOUBLE_BOLT_STREAK := 4
 const DOUBLE_BOLT_CHANCE := 0.25
 
-const LOCK_TIME := 0.22
-const FREEZE_TIME := 0.45
+const LOCK_TIME := 0.45
+const FREEZE_TIME := 0.90
 const BASE_GREEN_HALF := 0.165
 const GOLD_RATIO := 0.26
 
@@ -41,8 +41,13 @@ const TAP_BURST_PSI := 4.8
 const HOLD_DELAY := 0.15
 const PUMP_TICK := 0.11
 const OVERPRESSURE_TOL := 1.6
-const EXPLODE_PENALTY := 1.25
+const EXPLODE_PENALTY := 2.0
 const PERFECT_PREFILL_PSI := 12.5
+
+# mistake patience penalties applied to every vehicle (VIP stacks extra on top)
+const WRONG_TOOL_PENALTY := 1.4
+const PATCH_MISS_PENALTY := 2.2
+const EXPLODE_WAIT_PENALTY := 3.6
 
 # special fill / throttle constants (normalized 0..1)
 const FILL_TAP_GAIN := 0.22
@@ -56,8 +61,8 @@ const SIMON_STEP_TIME := 0.34
 const SIMON_GAP_TIME := 0.07
 
 # waiting vehicles lose patience slower than the one currently on the jack
-const QUEUE_DRAIN := 0.65
-const SERVICE_BONUS := 0.20
+const QUEUE_DRAIN := 0.72
+const SERVICE_BONUS := 0.08
 
 var customers: Array[Customer] = [null, null, null]
 var leaving: Array[Customer] = []
@@ -140,10 +145,10 @@ class Customer:
 
 func apply_difficulty(level: Difficulty.Level) -> void:
 	max_stars = int(Difficulty.pick(level, 4, MAX_STARS, 2))
-	patience_scale = float(Difficulty.pick(level, 1.28, 1.0, 0.80))
-	sweep_scale = float(Difficulty.pick(level, 0.84, 1.0, 1.16))
-	zone_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.82))
-	spawn_scale = float(Difficulty.pick(level, 1.20, 1.0, 0.84))
+	patience_scale = float(Difficulty.pick(level, 1.05, 0.82, 0.65))
+	sweep_scale = float(Difficulty.pick(level, 0.90, 1.10, 1.28))
+	zone_scale = float(Difficulty.pick(level, 1.15, 0.90, 0.74))
+	spawn_scale = float(Difficulty.pick(level, 1.12, 0.94, 0.78))
 
 
 func reset(cap := 0) -> void:
@@ -395,7 +400,7 @@ func press_patch() -> void:
 		_enter_pump(false)
 	else:
 		freeze_left = FREEZE_TIME
-		_apply_vip_penalty()
+		_apply_mistake_penalty(PATCH_MISS_PENALTY)
 		mistook.emit(&"patch_miss")
 
 
@@ -566,6 +571,7 @@ func _special_button_down(btn: int) -> void:
 				_finish_special_stage(false)
 			else:
 				freeze_left = FREEZE_TIME
+				_apply_mistake_penalty(PATCH_MISS_PENALTY)
 				mistook.emit(&"patch_miss")
 		Vehicles.Action.ALTERNATE:
 			if btn != special_expect:
@@ -615,6 +621,7 @@ func _special_button_down(btn: int) -> void:
 				special_done = 0
 				special_expect = simon_seq[0]
 				_start_simon_demo()
+				_apply_mistake_penalty(WRONG_TOOL_PENALTY)
 				mistook.emit(&"wrong_tool")
 
 
@@ -828,7 +835,7 @@ func _explode() -> void:
 	is_pumping = false
 	_hold_elapsed = 0.0
 	overpressure_left = EXPLODE_PENALTY
-	_apply_vip_penalty()
+	_apply_mistake_penalty(EXPLODE_WAIT_PENALTY)
 	exploded.emit()
 
 
@@ -837,17 +844,16 @@ func _wrong_tool() -> void:
 		lock_left = maxf(lock_left, LOCK_TIME)
 	elif stage == Stage.PATCH:
 		freeze_left = maxf(freeze_left, LOCK_TIME)
-	_apply_vip_penalty()
+	_apply_mistake_penalty(WRONG_TOOL_PENALTY)
 	mistook.emit(&"wrong_tool")
 
 
-func _apply_vip_penalty() -> void:
+func _apply_mistake_penalty(base_sec: float) -> void:
 	var c := active()
 	if c == null:
 		return
 	var extra: float = Vehicles.SPECS[c.kind].vip_penalty
-	if extra > 0.0:
-		c.patience = maxf(c.patience - extra / maxf(c.wait, 1.0), 0.0)
+	c.patience = maxf(c.patience - (base_sec + extra) / maxf(c.wait, 1.0), 0.0)
 
 
 func _set_stage(next: Stage) -> void:

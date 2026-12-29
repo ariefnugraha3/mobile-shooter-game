@@ -28,9 +28,9 @@ const PUNCH_LANDS := 0.07
 # the guard went up at the last moment
 const SHARP := 0.24
 # seconds it draws back, stands open and rests, at first and in the long run
-const TELL := Vector2(1.25, 0.52)
-const OPEN := Vector2(2.9, 1.6)
-const REST := Vector2(1.1, 0.45)
+const TELL := Vector2(1.0, 0.44)
+const OPEN := Vector2(2.5, 1.35)
+const REST := Vector2(0.95, 0.4)
 const EASE := 9.0
 # and all of that gets shorter with every one, without end
 const FASTER := 0.028
@@ -81,7 +81,7 @@ func apply_difficulty(level: Difficulty.Level) -> void:
 	faster_scale = float(Difficulty.pick(level, 0.7, 1.0, 1.35))
 	tough_scale = float(Difficulty.pick(level, 0.8, 1.0, 1.25))
 	feint_scale = float(Difficulty.pick(level, 0.5, 1.0, 1.35))
-	clank_cost = float(Difficulty.pick(level, 0.15, 0.3, 0.45))
+	clank_cost = float(Difficulty.pick(level, 0.25, 0.45, 0.6))
 
 
 func setup(which: int) -> void:

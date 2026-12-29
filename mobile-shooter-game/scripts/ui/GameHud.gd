@@ -254,11 +254,6 @@ func _add_action(panel: BoxContainer, text: String, action: Callable) -> TapButt
 	else:
 		button.tapped.connect(_console.begin.bind(action))
 	panel.add_child(button)
-	if not _console.may_play((owner as Cartridge).id):
-		button.text = Loc.t(&"unlock")
-		_console.shop.changed.connect(func() -> void:
-			if _console.shop.is_owned:
-				button.text = Loc.action_label(text))
 	return button
 
 

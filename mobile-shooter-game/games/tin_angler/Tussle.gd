@@ -13,17 +13,17 @@ const REEL_AGAINST := 0.25
 const NEAR := 2.8
 const MAX_LINE := 24.0
 const SLACK := 0.12
-const SLACK_TIME := 2.2
-const SNAP_TIME := 0.16
+const SLACK_TIME := 1.35
+const SNAP_TIME := 0.14
 # the first fish forgive a lot more
-const SNAP_MERCY := 0.5
+const SNAP_MERCY := 0.22
 # seconds the line needs to follow the pull
 const GIVE := 0.28
 const LEAP_TIME := 0.8
 # the key turns back before every run. shorter with each fish, never below what one can react to
-const WIND_TIME := 0.5
-const WIND_SHRINK := 0.95
-const MIN_WIND := 0.2
+const WIND_TIME := 0.4
+const WIND_SHRINK := 0.94
+const MIN_WIND := 0.18
 const YANK_TIME := 1.0
 const SPREAD := 0.5
 
@@ -63,11 +63,11 @@ func _init(kind: FishBook.Kind, met: int, from: float, at: float) -> void:
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	pull_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.15))
-	rush_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.18))
-	wind_scale = float(Difficulty.pick(level, 1.25, 1.0, 0.85))
-	mercy_scale = float(Difficulty.pick(level, 1.35, 1.0, 0.75))
-	rest_scale = float(Difficulty.pick(level, 1.2, 1.0, 0.85))
+	pull_scale = float(Difficulty.pick(level, 0.9, 1.05, 1.22))
+	rush_scale = float(Difficulty.pick(level, 0.9, 1.06, 1.25))
+	wind_scale = float(Difficulty.pick(level, 1.2, 1.0, 0.82))
+	mercy_scale = float(Difficulty.pick(level, 1.2, 0.9, 0.68))
+	rest_scale = float(Difficulty.pick(level, 1.15, 0.95, 0.8))
 	_full = _spec.spring * float(Difficulty.pick(level, 0.8, 1.0, 1.2))
 	spring = _full
 

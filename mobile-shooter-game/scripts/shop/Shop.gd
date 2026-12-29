@@ -7,7 +7,7 @@ extends Node
 signal changed
 signal refused(text: String)
 
-# paid for, so there are no ads and the special games can be played
+# paid for, so there are no ads
 var is_owned := false
 var price := ""
 var is_waiting := false

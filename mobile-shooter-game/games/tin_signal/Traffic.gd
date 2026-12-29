@@ -18,16 +18,16 @@ const LOCK_AFTER := 0.7
 const TOUCH := 1.15
 
 # speed on the first train and what each one sent adds, without end
-const SPEED := Vector2(2.1, 0.04)
+const SPEED := Vector2(2.15, 0.06)
 # seconds between two cuts: in the long run, on top of it at first, and how many trains that lasts
-const GAP := Vector3(0.75, 3.75, 30.0)
+const GAP := Vector3(0.75, 3.65, 30.0)
 # seconds left to throw a switch between two cuts, the same way
 const WINDOW := Vector3(0.22, 1.38, 28.0)
 const CLEAR := 0.3
-const PAIRS_FROM := 5
-const WOUND_FROM := 12
-const TRIPLES_FROM := 18
-const WOUND_SPEED := 1.35
+const PAIRS_FROM := 3
+const WOUND_FROM := 7
+const TRIPLES_FROM := 12
+const WOUND_SPEED := 1.45
 
 var plan: YardPlan
 var sidings: Array[Siding] = []
@@ -111,12 +111,12 @@ func setup(new_plan: YardPlan) -> void:
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	speed_scale = float(Difficulty.pick(level, 0.84, 1.0, 1.18))
-	gap_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.8))
-	window_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.8))
-	pairs_from = int(Difficulty.pick(level, 8, PAIRS_FROM, 2))
-	wound_from = int(Difficulty.pick(level, 18, WOUND_FROM, 6))
-	triples_from = int(Difficulty.pick(level, 26, TRIPLES_FROM, 10))
+	speed_scale = float(Difficulty.pick(level, 0.90, 1.08, 1.28))
+	gap_scale = float(Difficulty.pick(level, 1.20, 0.90, 0.72))
+	window_scale = float(Difficulty.pick(level, 1.20, 0.90, 0.72))
+	pairs_from = int(Difficulty.pick(level, 6, PAIRS_FROM, 1))
+	wound_from = int(Difficulty.pick(level, 14, WOUND_FROM, 4))
+	triples_from = int(Difficulty.pick(level, 20, TRIPLES_FROM, 8))
 
 
 static func speed_at(trains: int) -> float:

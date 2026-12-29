@@ -45,11 +45,11 @@ class Fire:
 
 # health, pace, cost in a wave, first wave, harm to the gate a second (or a blow), points
 const SPECS := {
-	Kind.SOLDIER: {"health": 1.0, "pace": 1.0, "cost": 1.0, "from": 0, "harm": 2.4, "points": 10},
-	Kind.RIDER: {"health": 1.0, "pace": 2.0, "cost": 0.9, "from": 1, "harm": 1.8, "points": 15},
-	Kind.SHIELD: {"health": 2.0, "pace": 0.85, "cost": 1.8, "from": 2, "harm": 3.0, "points": 20},
-	Kind.RAM: {"health": 17.0, "pace": 0.85, "cost": 5.0, "from": 3, "harm": 14.0, "points": 60},
-	Kind.TOWER: {"health": 27.0, "pace": 0.68, "cost": 8.0, "from": 5, "harm": 34.0, "points": 100},
+	Kind.SOLDIER: {"health": 1.0, "pace": 1.0, "cost": 1.0, "from": 0, "harm": 3.6, "points": 10},
+	Kind.RIDER: {"health": 1.0, "pace": 2.0, "cost": 0.9, "from": 1, "harm": 2.8, "points": 15},
+	Kind.SHIELD: {"health": 2.0, "pace": 0.85, "cost": 1.8, "from": 2, "harm": 4.5, "points": 20},
+	Kind.RAM: {"health": 17.0, "pace": 0.85, "cost": 5.0, "from": 3, "harm": 20.0, "points": 60},
+	Kind.TOWER: {"health": 27.0, "pace": 0.68, "cost": 8.0, "from": 5, "harm": 44.0, "points": 100},
 }
 const LOADS := {
 	Load.BOULDER: {"radius": 1.5, "harm": 7.0, "reload": 1.35},
@@ -69,7 +69,7 @@ const TURN_IN := 11.0
 const ASSIST := 0.7
 const FLIGHT := Vector2(0.55, 0.026)
 const GATE := 100.0
-const REPAIR := 26.0
+const REPAIR := 12.0
 const REST := 2.6
 const FIRE_TIME := 4.5
 const FIRE_HARM := 1.5
@@ -79,7 +79,7 @@ const RAM_SWING := 1.5
 const FIRST_WAVE := 6.0
 const EACH_WAVE := 2.1
 # everybody walks faster and wood gets thicker with every wave, without end
-const FASTER := 0.03
+const FASTER := 0.04
 const THICKER := 0.06
 # every shot in a row that hits somebody winds the catapult a bit faster
 const QUICKER := 0.045
@@ -117,7 +117,7 @@ func apply_difficulty(level: Difficulty.Level) -> void:
 	speed_scale = float(Difficulty.pick(level, 0.8, 1.0, 1.25))
 	harm_scale = float(Difficulty.pick(level, 0.7, 1.0, 1.35))
 	budget_scale = float(Difficulty.pick(level, 0.82, 1.0, 1.2))
-	repair = float(Difficulty.pick(level, 40.0, REPAIR, 14.0))
+	repair = float(Difficulty.pick(level, 22.0, REPAIR, 6.0))
 	reload_scale = float(Difficulty.pick(level, 0.85, 1.0, 1.15))
 	assist = float(Difficulty.pick(level, 1.0, ASSIST, 0.35))
 	thicker_scale = float(Difficulty.pick(level, 0.65, 1.0, 1.4))

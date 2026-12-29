@@ -29,12 +29,12 @@ class Pane:
 const SMALLEST := Vector2i(3, 3)
 const LARGEST := Vector2i(5, 7)
 # seconds a small flame takes to fill a window, and a full one to eat it
-const GROW_TIME := 9.0
-const EAT_TIME := 9.0
+const GROW_TIME := 6.5
+const EAT_TIME := 6.5
 # how often a full window sets light to one next to it
-const SPREAD_TIME := 10.0
+const SPREAD_TIME := 7.0
 # seconds between fires that start by themselves
-const SPARK_TIME := 4.2
+const SPARK_TIME := 3.2
 # all of that gets faster with every house, without end
 const PACE := 1.4
 const FASTER := 0.125
@@ -48,7 +48,7 @@ const COOLING := 1.35
 const REACH := 0.95
 const DRY_TIME := 7.0
 # share of the windows that may be lost
-const SPARE := 0.34
+const SPARE := 0.25
 
 var number := 0
 var size := SMALLEST
@@ -63,18 +63,18 @@ var pace_scale := 1.0
 var cooling := COOLING
 var dry_time := DRY_TIME
 var spare := SPARE
-var min_limit := 3
+var min_limit := 2
 var spark_delta := 0
 
 var _next_spark := 0.0
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	pace_scale = float(Difficulty.pick(level, 0.75, 1.0, 1.3))
-	cooling = float(Difficulty.pick(level, 1.75, COOLING, 1.05))
-	dry_time = float(Difficulty.pick(level, 9.0, DRY_TIME, 5.5))
-	spare = float(Difficulty.pick(level, 0.45, SPARE, 0.25))
-	min_limit = int(Difficulty.pick(level, 4, 3, 2))
+	pace_scale = float(Difficulty.pick(level, 0.8, 1.05, 1.35))
+	cooling = float(Difficulty.pick(level, 1.65, COOLING, 1.0))
+	dry_time = float(Difficulty.pick(level, 8.5, DRY_TIME, 5.0))
+	spare = float(Difficulty.pick(level, 0.36, SPARE, 0.18))
+	min_limit = int(Difficulty.pick(level, 3, 2, 1))
 	spark_delta = int(Difficulty.pick(level, -1, 0, 1))
 
 

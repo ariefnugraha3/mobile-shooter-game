@@ -1,7 +1,7 @@
 class_name Offer
 extends ColorRect
 
-# what the special games cost and what else comes with them. lies over whatever is in the picture
+# one-time purchase offer to remove ads. lies over whatever is in the picture
 
 signal closed
 
@@ -25,20 +25,13 @@ func _init(shop: Shop) -> void:
 	_column = VBoxContainer.new()
 	_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_column.alignment = BoxContainer.ALIGNMENT_CENTER
-	_column.add_theme_constant_override("separation", 4)
+	_column.add_theme_constant_override("separation", 7)
 	add_child(_column)
 	_heading = UiStyle.label("", 3, UiStyle.AMBER)
 	_column.add_child(_heading)
 	_sub = UiStyle.label("", 2)
 	_column.add_child(_sub)
-	var names := VBoxContainer.new()
-	names.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	names.add_theme_constant_override("separation", 0)
-	names.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_column.add_child(names)
-	for game in Cartridges.special():
-		names.add_child(UiStyle.label(game.title, 2, UiStyle.INK_DIM))
-	_footer = UiStyle.label("", 2)
+	_footer = UiStyle.label("", 2, UiStyle.INK_DIM)
 	_column.add_child(_footer)
 	_note = UiStyle.label("", 2, UiStyle.RED)
 	_column.add_child(_note)
@@ -105,7 +98,7 @@ func _refresh() -> void:
 
 func _localize() -> void:
 	_heading.text = Loc.t(&"whole_box")
-	_sub.text = Loc.t(&"special_count") % Cartridges.special().size()
+	_sub.text = Loc.t(&"remove_ads_desc")
 	_footer.text = Loc.t(&"offer_footer")
 	_restore.text = Loc.t(&"restore")
 	_cancel.text = Loc.t(&"not_now")

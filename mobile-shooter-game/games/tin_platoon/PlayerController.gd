@@ -1,7 +1,7 @@
 class_name PlayerController
 extends CharacterBody3D
 
-const BASE_HP := 10
+const BASE_HP := 6
 const BASE_DAMAGE := 1
 const BASE_FIRE_INTERVAL := 0.14
 const BASE_MOVE_SPEED := 6.5
@@ -39,7 +39,7 @@ func setup(game: TinPlatoon) -> void:
 
 
 func reset() -> void:
-	max_hp = int(_game.diff(14, BASE_HP, 7)) if _game else BASE_HP
+	max_hp = int(_game.diff(9, BASE_HP, 4)) if _game else BASE_HP
 	hp = max_hp
 	damage = BASE_DAMAGE
 	fire_interval = BASE_FIRE_INTERVAL

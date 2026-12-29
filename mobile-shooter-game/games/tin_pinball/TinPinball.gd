@@ -23,7 +23,7 @@ const TABLE_POINTS := 500
 const WORTH_MORE := 0.25
 # seconds after leaving the lane in which a lost ball comes back, on the first table, less for
 # every further one and at least
-const SAFE := Vector3(12.0, 0.8, 3.0)
+const SAFE := Vector3(4.5, 0.7, 1.5)
 const RETURN_TIME := 0.9
 const CLIMB_TIME := 1.7
 const LOST_TIME := 1.6

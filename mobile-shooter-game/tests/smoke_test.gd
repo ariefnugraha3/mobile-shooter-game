@@ -377,7 +377,7 @@ func _test_difficulty() -> void:
 	await _frames(3)
 	_check(not picker.visible and platoon.state == TinPlatoon.State.PLAYING and platoon.difficulty == Difficulty.Level.EASY,
 			"picking EASY starts the run on EASY")
-	_check(platoon.player.max_hp == 14 and platoon.player.hp == 14, "PLATOON EASY starts with 14 HP (%d)" % platoon.player.hp)
+	_check(platoon.player.max_hp == 9 and platoon.player.hp == 9, "PLATOON EASY starts with 9 HP (%d)" % platoon.player.hp)
 	_check(SaveData.new(_save_path).difficulty_of(&"tin_platoon") == Difficulty.Level.EASY,
 			"chosen difficulty is saved per cartridge")
 	platoon.set_paused(true)
@@ -390,7 +390,7 @@ func _test_difficulty() -> void:
 	platoon.difficulty = Difficulty.Level.HARD
 	platoon._set_state(TinPlatoon.State.GAME_OVER)
 	platoon.start_run()
-	_check(platoon.player.max_hp == 7 and platoon.spawner.spawn_interval() < 0.85,
+	_check(platoon.player.max_hp == 4 and platoon.spawner.spawn_interval() < 0.85,
 			"1. tin_platoon HARD tunes HP & spawn rate (%d, %.2f)" % [platoon.player.max_hp, platoon.spawner.spawn_interval()])
 
 	await _insert(&"tin_rally")
@@ -401,7 +401,7 @@ func _test_difficulty() -> void:
 	rally._set_state(TinRally.State.OVER)
 	rally.difficulty = Difficulty.Level.HARD
 	rally.start_run()
-	_check(rally_easy[0] == 6 and rally_easy[1] > 35.0 and rally.max_hp() == 4 and rally.time_left < 26.0,
+	_check(rally_easy[0] == 4 and rally_easy[1] > 27.0 and rally.max_hp() == 2 and rally.time_left < 19.0,
 			"2. tin_rally tunes HP & start clock (E=%s H=[%d, %.0f])" % [rally_easy, rally.max_hp(), rally.time_left])
 
 	await _insert(&"tin_cargo")
@@ -412,7 +412,7 @@ func _test_difficulty() -> void:
 	cargo._set_state(TinCargo.State.OVER)
 	cargo.difficulty = Difficulty.Level.HARD
 	cargo.start_run()
-	_check(cargo_easy[0] == 4 and cargo_easy[1] > TinCargo.HOOK_TIME and cargo.max_buoys() == 2 and cargo._hook_time() < TinCargo.HOOK_TIME,
+	_check(cargo_easy[0] == 3 and cargo_easy[1] > TinCargo.HOOK_TIME and cargo.max_buoys() == 1 and cargo._hook_time() < TinCargo.HOOK_TIME,
 			"3. tin_cargo tunes buoys & hook patience (E=%s H=[%d, %.2f])" % [cargo_easy, cargo.max_buoys(), cargo._hook_time()])
 
 	await _insert(&"tin_angler")
@@ -515,7 +515,7 @@ func _test_difficulty() -> void:
 	bxr._set_state(TinBoxer.State.OVER)
 	bxr.difficulty = Difficulty.Level.HARD
 	bxr.start_run()
-	_check(bxr_easy[0] == 8 and bxr.max_bolts() == 6 and bxr_easy[1] > bxr.bout.tell_time() and bxr_easy[2] < bxr.bout.most_health,
+	_check(bxr_easy[0] == 6 and bxr.max_bolts() == 4 and bxr_easy[1] > bxr.bout.tell_time() and bxr_easy[2] < bxr.bout.most_health,
 			"12. tin_boxer tunes bolts, telegraph & foe health")
 
 	await _insert(&"tin_fire")
@@ -582,7 +582,7 @@ func _test_difficulty() -> void:
 	cent._set_state(TinCentral.State.OVER)
 	cent.difficulty = Difficulty.Level.HARD
 	cent.start_run()
-	_check(cent_easy[0] == 5 and cent.exchange.max_fuses == 4 and cent_easy[1] > cent.exchange.patience_time() and cent_easy[2] < cent.exchange.wrong_cost,
+	_check(cent_easy[0] == 4 and cent.exchange.max_fuses == 2 and cent_easy[1] > cent.exchange.patience_time() and cent_easy[2] < cent.exchange.wrong_cost,
 			"18. tin_central tunes fuses, patience & wrong-number cost")
 
 	await _insert(&"tin_safari")
@@ -593,7 +593,7 @@ func _test_difficulty() -> void:
 	saf._set_state(TinSafari.State.OVER)
 	saf.difficulty = Difficulty.Level.HARD
 	saf.start_run()
-	_check(saf_easy[0] == 14 and saf.safari.film == 8 and saf_easy[1] > saf.safari.card_time() and saf_easy[2] < saf.safari.late_cost,
+	_check(saf_easy[0] == 9 and saf.safari.film == 5 and saf_easy[1] > saf.safari.card_time() and saf_easy[2] < saf.safari.late_cost,
 			"19. tin_safari tunes film stock, card timer & late penalty")
 
 	await _insert(&"tin_rocket")
@@ -2254,7 +2254,7 @@ func _test_combat() -> void:
 	_start()
 	_game.spawner._timer = 999.0
 	var player := _game.player
-	_check(player.hp == 10 and player.damage == 1, "baseline stats")
+	_check(player.hp == PlayerController.BASE_HP and player.damage == 1, "baseline stats")
 
 	var at := player.position + Vector3(0, 0, -4)
 	var enemy := _game.spawn_enemy(MeshFactory.Kind.GRUNT, at, 1)
@@ -2264,15 +2264,15 @@ func _test_combat() -> void:
 
 	_game.fire_enemy_bullet(player.position + Vector3(0, 0.9, -2), Vector3.BACK, 8.5)
 	await _physics(30)
-	_check(player.hp == 9, "enemy bullet costs 1 hp (hp %d)" % player.hp)
+	_check(player.hp == PlayerController.BASE_HP - 1, "enemy bullet costs 1 hp (hp %d)" % player.hp)
 
 	_game.fire_enemy_bullet(player.position + Vector3(0.6, 0.9, -2), Vector3.BACK, 8.5)
 	await _physics(30)
-	_check(player.hp == 9, "near miss does not hurt")
+	_check(player.hp == PlayerController.BASE_HP - 1, "near miss does not hurt")
 
 	_game.spawn_enemy(MeshFactory.Kind.RUSHER, player.position + Vector3(0, 0, -1.5), 1)
 	await _physics(60)
-	_check(player.hp == 8, "ramming costs 1 hp (hp %d)" % player.hp)
+	_check(player.hp == PlayerController.BASE_HP - 2, "ramming costs 1 hp (hp %d)" % player.hp)
 
 	var shooter := _game.spawn_enemy(MeshFactory.Kind.GRUNT, player.position + Vector3(2, 0, -7), 1)
 	shooter._timer = 0.0
@@ -2318,7 +2318,7 @@ func _test_combat() -> void:
 	_check(_game.state == TinPlatoon.State.GAME_OVER, "0 hp ends the run")
 	_check(SaveData.new(_save_path).best_of(&"tin_platoon") == _game.score(), "high score is saved")
 	_start()
-	_check(_game.state == TinPlatoon.State.PLAYING and player.hp == 10, "restart resets the run")
+	_check(_game.state == TinPlatoon.State.PLAYING and player.hp == PlayerController.BASE_HP, "restart resets the run")
 	_check(_game._enemies.active.is_empty() and _game.kills == 0, "restart clears the field")
 
 
@@ -3900,8 +3900,12 @@ func _test_fire() -> void:
 		fuse += 1.0 / 60.0
 	_check(burst[0] == 1 and fuse > 4.0 and store.burning().size() == 5, "paint bursts after a while and lights all around (%.1f s)" % fuse)
 
-	# saved, and on to the next
+	# saved, and on to the next (reset after the unattended burnout test above)
+	blaze.lost = 0
+	blaze.is_over = false
 	blaze.sparks = 0
+	game.phase = TinFire.Phase.FIGHTING
+	game.state = TinFire.State.PLAYING
 	for pane in blaze.windows:
 		pane.heat = 0.0
 	_douse(game, 0.05)
@@ -4096,7 +4100,7 @@ func _test_castle() -> void:
 	siege.units.clear()
 	var before := game.field.distance
 	game.step(1.0 / 60.0)
-	_check(siege.wave == 1 and siege.gate > 70.0 and game.phase == TinCastle.Phase.ROLLING, "a wave is over: the wall is mended and the castle rolls on")
+	_check(siege.wave == 1 and is_equal_approx(siege.gate, 52.0 + Siege.REPAIR) and game.phase == TinCastle.Phase.ROLLING, "a wave is over: the wall is mended and the castle rolls on")
 	var time := 0.0
 	while game.phase == TinCastle.Phase.ROLLING and time < 9.0:
 		game.step(1.0 / 60.0)
@@ -4230,6 +4234,10 @@ func _test_beat() -> void:
 	await _frames(2)
 	_press_key(KEY_J, false)
 	_check(struck == [2], "keys strike too")
+	# input-wiring taps above legitimately drain the tighter parade, so restore before timing checks
+	line.parade = Drumline.START
+	line.is_over = false
+	line.streak = 0
 	var picture: SubViewportContainer = _main.get_node("%SubViewportContainer")
 	var off := 0.0
 	for i in Drumline.COLUMNS:
@@ -4511,7 +4519,7 @@ class TestAds extends AdLink:
 		await closed
 
 
-# free with ads, paid once without them and with the special games
+# all 21 games free & unlocked; ad plays immediately on eject after >= 25s active play, removable via No Ads
 func _test_shop() -> void:
 	var shop := _console.shop
 	_check(shop.store.get_script() == StoreLink and not shop.ads.is_ready() and not shop.is_owned, "without the plugins the shop is closed and there are no ads")
@@ -4519,29 +4527,47 @@ func _test_shop() -> void:
 	shop.buy()
 	_check(not shop.is_waiting and not shop.is_owned, "a closed shop sells nothing")
 
-	# when an ad may come
+	# AdBreaks: 25s eject rule + 3x game-over rule, delta clamping, resets, and ad-not-ready safety
 	var breaks := AdBreaks.new()
-	_check(not breaks.take(9999.0, true), "no ad before anything was played")
-	breaks.run_ended()
-	_check(not breaks.take(9999.0, true), "nor after the first run")
-	breaks.run_ended()
-	_check(not breaks.take(AdBreaks.GAP - 1.0, true), "nor shortly after it was switched on")
-	_check(not breaks.take(9999.0, true), "a chance that was missed is gone")
-	breaks.run_ended()
-	_check(breaks.take(1000.0, true) and not breaks.take(2000.0, true), "then one, after a run has ended")
-	breaks.run_ended()
-	_check(not breaks.take(1000.0 + AdBreaks.GAP * 0.9, true), "not two in a short time")
-	breaks.run_ended()
-	_check(not breaks.take(5000.0, false) and not breaks.take(5000.0, true), "one that is not ready is not waited for")
+	_check(is_equal_approx(AdBreaks.EJECT_MIN_PLAY, 25.0) and AdBreaks.GAME_OVER_AD_COUNT == 3,
+			"ad thresholds are 25s eject and 3 game overs")
+	_check(not breaks.take_eject(true) and not breaks.take_game_over(true), "no ad before anything was played")
+	breaks.add_play_time(24.9)
+	_check(not breaks.can_show_on_eject() and not breaks.take_eject(true), "under 25s shows no ad and resets")
+	breaks.add_play_time(100.0)
+	_check(is_equal_approx(breaks.play_time, 0.25), "huge frame delta is clamped safely")
+	breaks.reset_play_time()
+	for _i in 100:
+		breaks.add_play_time(0.25)
+	_check(breaks.can_show_on_eject() and breaks.take_eject(true) and not breaks.take_eject(true), "25s active play triggers ad on eject once and resets")
+	for _i in 100:
+		breaks.add_play_time(0.25)
+	_check(not breaks.take_eject(false) and not breaks.take_eject(true), "unready ad is skipped and does not linger")
+	breaks.record_game_over()
+	breaks.record_game_over()
+	_check(not breaks.is_game_over_ad_pending() and not breaks.take_game_over(true), "first 2 game overs show no ad")
+	breaks.record_game_over()
+	breaks.add_play_time(0.25)
+	_check(breaks.is_game_over_ad_pending() and breaks.take_game_over(true) and breaks.game_overs == 0 and is_equal_approx(breaks.play_time, 0.0),
+			"3rd game over triggers ad once and resets both counters")
+	breaks.record_game_over()
+	breaks.record_game_over()
+	breaks.record_game_over()
+	_check(not breaks.take_game_over(false) and not breaks.is_game_over_ad_pending() and breaks.game_overs == 0,
+			"unready 3rd game-over ad is skipped and resets counter")
+	breaks.record_game_over()
+	breaks.record_game_over()
+	for _i in 100:
+		breaks.add_play_time(0.25)
+	_check(breaks.take_eject(true) and breaks.game_overs == 0 and is_equal_approx(breaks.play_time, 0.0),
+			"eject ad resets both counters so next death does not double-ad")
 
+	# zero premium/locked games: every game (including former special games) is playable for free
 	var store := TestStore.new()
 	var ads := TestAds.new()
 	shop.use(store, ads)
-	var special: StringName = Cartridges.special()[0].id
-	var specials := Cartridges.special().map(func(game: Dictionary) -> StringName: return game.id)
-	var last := Cartridges.GAMES.slice(-specials.size()).map(func(game: Dictionary) -> StringName: return game.id)
-	_check(specials.size() == 6 and specials == last, "six special games stand at the end of the shelf %s" % [specials])
-	_check(Cartridges.GAMES.all(func(game: Dictionary) -> bool: return _console.may_play(game.id) != game.has("is_special")), "all the others are free")
+	_check(Cartridges.special().is_empty(), "no games are marked premium/special anymore")
+	_check(Cartridges.GAMES.all(func(game: Dictionary) -> bool: return _console.may_play(game.id)), "all 21 games are playable without purchase")
 	var home: Home = _console.cartridge
 	if home.is_booting:
 		home.press_start()
@@ -4549,37 +4575,48 @@ func _test_shop() -> void:
 	_check(hud._menu.find_children("*", "Button", true, false).is_empty(), "shelf footer has no PLAY or sound buttons")
 	home.choose(Cartridges.GAMES.size() - 1)
 	await _frames(3)
-	_check(hud._best.text == "SPECIAL GAME", "a special game is marked on the shelf")
+	_check(not home.is_locked(Cartridges.GAMES[-1]) and hud._best.text.begins_with("BEST "), "PATCH BOXX is unlocked and shows BEST score on the shelf")
+	_check(home._shelf._items[-1].lock == null, "shelf cartridge has no padlock mesh")
 	home.choose(0)
 	await _frames(3)
-	_check(hud._best.text.begins_with("BEST "), "a free one shows its best score")
+	_check(hud._best.text.begins_with("BEST "), "first game shows its best score")
 
-	# the offer
-	await _insert(special)
-	_check(_console.cartridge.get("state") == 0, "its demo runs")
+	# former special game (KITE BOXX / PATCH BOXX) starts directly via difficulty picker without Offer
+	await _insert(&"tin_patch")
+	_check(_console.cartridge.get("state") == 0, "PATCH BOXX demo runs")
 	_console.press_start()
+	await _frames(2)
+	_check(not _console._offer.visible and _console._picker.visible, "START opens difficulty picker directly (no premium gate)")
+	_console.press_start()
+	await _frames(2)
+	_check(_console.cartridge.get("state") == 1 and ads.shown == 0, "game starts immediately with no ad")
+	# ejecting after < 25s shows no ad
+	_console.breaks.add_play_time(0.25)
+	_console.eject()
+	await _wait_swap()
+	_check(ads.shown == 0 and _console.cartridge is Home, "ejecting under 25s shows no ad")
+
+	# No Ads offer (opened from Home strip NO ADS pill) fits smallest picture in pixel font across languages
+	home = _console.cartridge as Home
+	_console.show_offer()
 	await _frames(2)
 	var offer := _console._offer
-	_check(offer.visible and _console.cartridge.get("state") == 0, "START shows the offer instead of the game")
-	_check(offer._buy.text == "BUY  Rp 49.000", "with the price of the store (%s)" % offer._buy.text)
-	var need := offer._column.get_combined_minimum_size()
-	_check(need.x <= PsxScreen.HUD_SIZE.x and need.y <= PsxScreen.HUD_SIZE.y, "it fits the smallest picture (%s)" % need)
-	var soft := []
-	for control: Control in offer.find_children("*", "Control", true, false):
-		if (control is Label or control is Button) and (control.get_theme_font("font") != PixelFont.get_font() or not PixelFont.supports(control.text)):
-			soft.append(control.text)
-	_check(soft.is_empty(), "in pixel letters %s" % [soft])
-	_check(_console.cartridge.process_mode == Node.PROCESS_MODE_DISABLED and _console.pad.process_mode == Node.PROCESS_MODE_DISABLED, "the game below waits and hears nothing")
-	_console.press_start()
-	_console.insert(&"tin_rally")
-	await _frames(2)
-	_check(_console.cartridge.id == special and not _console.is_swapping, "nor does START or a swap get past it")
-	_console.go_back()
-	_check(not offer.visible and _console.cartridge.id == special and _console.cartridge.process_mode == Node.PROCESS_MODE_INHERIT, "back closes the offer only")
+	_check(offer.visible and offer._buy.text == "BUY  Rp 49.000", "NO ADS offer opens with store price (%s)" % offer._buy.text)
+	var bad_offer := []
+	for lang: StringName in Loc.LANGUAGES:
+		_console.set_language(lang)
+		offer._localize()
+		var need := offer._column.get_combined_minimum_size()
+		if need.x > PsxScreen.HUD_SIZE.x or need.y > PsxScreen.HUD_SIZE.y:
+			bad_offer.append("%s size %s" % [lang, need])
+		for control: Control in offer.find_children("*", "Control", true, false):
+			if (control is Label or control is Button) and (control.get_theme_font("font") != PixelFont.get_font() or not PixelFont.supports(control.text)):
+				bad_offer.append("%s glyph:%s" % [lang, control.text])
+	_console.set_language(&"en")
+	offer._localize()
+	_check(bad_offer.is_empty(), "NO ADS offer fits smallest picture in pixel font %s" % [bad_offer])
 
-	# buying
-	_console.press_start()
-	await _frames(2)
+	# buying & restoring No Ads
 	_tap_at(_on_picture(offer._buy))
 	await _frames(2)
 	_check(store.asked == 1 and shop.is_waiting and offer._buy.disabled, "BUY asks the store once")
@@ -4587,26 +4624,24 @@ func _test_shop() -> void:
 	_check(store.asked == 1, "and not twice")
 	store.refused.emit("WAITING FOR PAYMENT")
 	await _frames(2)
-	_check(not shop.is_owned and not _console.may_play(special) and offer._note.text == "WAITING FOR PAYMENT" and not offer._buy.disabled, "a payment that is not through unlocks nothing")
+	_check(not shop.is_owned and offer._note.text == "WAITING FOR PAYMENT" and not offer._buy.disabled, "failed payment leaves ads active")
 	_tap_at(_on_picture(offer._restore))
 	_check(store.asked == 2 and shop.is_waiting, "a purchase can be restored")
 	store.bought.emit()
 	await _frames(2)
-	_check(shop.is_owned and _console.may_play(special) and not offer.visible, "once paid, the offer goes and the games are open")
-	_check(SaveData.new(_save_path).is_owned, "the console remembers it")
-	_console.press_start()
-	await _frames(2)
-	_check(_console._picker.visible and _console.cartridge.get("state") == 0, "START opens difficulty picker once unlocked")
-	_console.press_start()
-	await _frames(2)
-	_check(not _console._picker.visible and _console.cartridge.get("state") == 1, "confirming difficulty starts it")
-	_console.breaks._runs = 9
-	_console.breaks._last = -9999.0
-	_console.breaks._is_between = true
-	await _insert(Cartridges.HOME)
-	_check(ads.shown == 0, "and there are no ads any more")
-	hud = _console.cartridge.get_node("%HomeHud")
-	_check(not hud._no_ads.visible, "the shelf stops offering it")
+	_check(shop.is_owned and not offer.visible, "once paid, the offer closes")
+	_check(SaveData.new(_save_path).is_owned, "the console remembers No Ads")
+	hud = home.get_node("%HomeHud")
+	_check(not hud._no_ads.visible, "the shelf hides NO ADS pill when owned")
+
+	# owning No Ads skips eject ad even after >= 25s
+	await _insert(&"tin_rally")
+	_console.breaks.play_time = 30.0
+	_console.eject()
+	await _wait_swap()
+	_check(ads.shown == 0 and _console.cartridge is Home, "owning No Ads skips eject ad even after >= 25s")
+
+	# ToyStoreLink purchase is never persisted
 	_console.save.is_owned = false
 	_console.save.write()
 	shop.use(ToyStoreLink.new(), TestAds.new())
@@ -4614,30 +4649,88 @@ func _test_shop() -> void:
 	shop.store.bought.emit()
 	_check(shop.is_owned and not _console.save.is_owned and not SaveData.new(_save_path).is_owned, "what the toy store sells is not kept")
 
-	# an ad between two games
+	# Eject ad triggers immediately after >= 25s active play (cumulative across restarts in same cartridge)
 	shop.is_owned = false
 	ads = TestAds.new()
 	shop.use(TestStore.new(), ads)
 	await _insert(&"tin_rally")
-	_check(ads.shown == 0, "no ad without a run before it")
-	_console.save.record(&"tin_rally", 1)
-	_console.breaks._runs = 9
-	_console.breaks._last = -9999.0
+	_check(ads.shown == 0 and is_equal_approx(_console.breaks.play_time, 0.0), "fresh cartridge starts at 0s play time with no ad")
+	var rally: TinRally = _console.cartridge
+	# menu demo does NOT count as play time
+	var before_menu_t := _console.breaks.play_time
+	await _frames(6)
+	_check(is_equal_approx(_console.breaks.play_time, before_menu_t), "title menu demo does not count toward 25s ad timer")
+	rally.start_run()
+	await _frames(6)
+	_check(_console.breaks.play_time > 0.0, "active gameplay accumulates 25s ad timer (%.3f s)" % _console.breaks.play_time)
+	# simulate 12s + restart + 14s (= 26s total in same cartridge) -> pause does NOT count
+	_console.breaks.play_time = 12.0
+	rally.set_paused(true)
+	var paused_t := _console.breaks.play_time
+	await _frames(6)
+	_check(is_equal_approx(_console.breaks.play_time, paused_t), "paused time does not count toward 25s ad timer")
+	rally.set_paused(false)
+	rally._end_run()
 	_console.press_start()
 	await _frames(2)
-	_check(_console._picker.visible, "START opens difficulty picker first")
 	_console.press_start()
 	await _frames(3)
-	_check(ads.shown == 1 and _console.cartridge.get("state") == 0 and _console.cartridge.process_mode == Node.PROCESS_MODE_DISABLED, "after a run an ad comes before the next one")
-	_console.press_start()
-	await _frames(2)
+	_check(ads.shown == 0 and _console.breaks.play_time >= 12.0, "restarting within cartridge shows no ad and keeps play time")
+	_console.breaks.play_time = 26.0
+	_console.eject()
+	await _frames(3)
+	_check(ads.shown == 1 and _console.is_held() and _console.cartridge.id == &"tin_rally", "ejecting after >= 25s shows ad immediately before returning to Home")
 	ads.closed.emit()
+	await _wait_swap()
+	_check(ads.shown == 1 and _console.cartridge is Home and not _console.is_held(), "after ad closes, eject completes to Home shelf")
+
+	# SETTINGS -> EJECT GAME after >= 25s also shows ad immediately
+	await _insert(&"tin_kite")
+	_console.open_settings()
 	await _frames(2)
-	_check(ads.shown == 1 and _console.cartridge.get("state") == 1 and _console.cartridge.process_mode == Node.PROCESS_MODE_INHERIT, "and the run starts once it is gone")
-	_console.breaks._last = -9999.0
+	_console.breaks.play_time = 25.0
+	_console.eject_from_settings()
+	await _frames(3)
+	_check(ads.shown == 2 and _console.is_held() and _console.cartridge.id == &"tin_kite", "SETTINGS -> EJECT GAME after 25s shows ad immediately")
+	ads.closed.emit()
+	await _wait_swap()
+	_check(ads.shown == 2 and _console.cartridge is Home and is_equal_approx(_console.breaks.play_time, 0.0), "eject completes to Home and resets timer")
+
+	# 3x game over shows an ad immediately when the 3rd Game Over screen appears (even under 25s)
+	_console.breaks.game_overs = 0
+	await _insert(&"tin_rally")
+	rally = _console.cartridge
+	rally.start_run()
+	rally._end_run()
+	await _frames(3)
+	_check(ads.shown == 2 and _console.breaks.game_overs == 1, "1st game over shows no ad")
+	rally.start_run()
+	rally._end_run()
+	await _frames(3)
+	_check(ads.shown == 2 and _console.breaks.game_overs == 2, "2nd game over shows no ad")
+	rally.start_run()
+	_console.breaks.play_time = 25.0
+	rally._end_run()
+	await _frames(4)
+	_check(ads.shown == 3 and _console.is_held() and _console.breaks.game_overs == 0 and is_equal_approx(_console.breaks.play_time, 0.0),
+			"3rd game over shows ad immediately and resets both counters")
+	ads.closed.emit()
+	await _settle_pad()
+	_check(not _console.is_held() and _console.is_menu_pad_active(), "after 3x game-over ad closes, Game Over MenuPad resumes cleanly")
 	_console.eject()
 	await _wait_swap()
-	_check(ads.shown == 1 and _console.cartridge is Home, "leaving a run shows none")
+	_check(ads.shown == 3 and _console.cartridge is Home, "ejecting right after 3x game-over ad does not double-ad")
+
+	# owning No Ads skips 3x game-over ad too
+	shop.is_owned = true
+	await _insert(&"tin_rally")
+	rally = _console.cartridge
+	for _g in 3:
+		rally.start_run()
+		rally._end_run()
+		await _frames(2)
+	_check(ads.shown == 3 and not _console.is_held(), "owning No Ads skips 3x game-over ad")
+	shop.is_owned = false
 	shop.use(StoreLink.new(), AdLink.new())
 
 
@@ -4932,6 +5025,7 @@ func _test_trapeze() -> void:
 	_until_true(func() -> void: game.step(1.0 / 60.0), func() -> bool: return act.mode == TrapezeAct.Mode.HANG)
 
 	# repeated failures until 0 lives trigger Game Over even with cheer remaining
+	game.start_run()
 	act.cheer = 0.9
 	act.lives = 1
 	act.hang_left = 0.05
@@ -4988,6 +5082,9 @@ func _test_flights() -> void:
 	var camera := game.get_viewport().get_camera_3d()
 	var picture := game.get_viewport().get_visible_rect().size
 	while time < 300.0 and places.size() < TrapezePlaces.ALL.size():
+		# this run is about the way, not about the end
+		game.act.cheer = maxf(game.act.cheer, 0.4)
+		game.act.lives = maxi(game.act.lives, 2)
 		bot.think(game.act, 1.0 / 60.0)
 		var began := Time.get_ticks_usec()
 		game._run(1.0 / 60.0, bot.is_held)
@@ -5770,7 +5867,7 @@ func _test_patch() -> void:
 	shop.psi = (shop.zone_min + shop.zone_max) * 0.5
 	shop.is_pumping = true
 	shop.pump_up()
-	_check(shop.stars == 2, "8 clean vehicles in a row restore a lost star")
+	_check(shop.stars == 2, "%d clean vehicles in a row restore a lost star" % TireShop.COMEBACK)
 
 	# 4. Special absurd visitors: TANK (TAP_LEFT + FILL), HELI (TIMING + ALTERNATE),
 	# PLANE (ALTERNATE + HOLD_ZONE), DRONE (TAP_MID + TIMING), and UFO (ALTERNATE + SIMON)

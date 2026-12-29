@@ -25,13 +25,13 @@ const BRAKE_LAG := 0.22
 # what each wagon adds to the load, for steam and for the brake
 const LOAD := 0.1
 const BRAKE_LOAD := 0.04
-const WHISTLE_COST := 0.65
+const WHISTLE_COST := 0.85
 
 # what riders put up with, braking and sideways
 const SOFT_BRAKE := 3.3
 const SOFT_SIDE := 2.6
 const FORCE_LAG := 0.12
-const JOLT_COST := 3.0
+const JOLT_COST := 5.0
 
 # where a stop counts: this far before and past the mark
 const SHORT := 11.0
@@ -40,18 +40,18 @@ const PERFECT_AT := 0.5
 const GOOD_AT := 1.5
 const REST_TIME := 0.3
 const BOARD_TIME := 1.0
-const MARK_TIME := {Mark.PERFECT: 5.0, Mark.GOOD: 2.0, Mark.FAIR: 0.0}
+const MARK_TIME := {Mark.PERFECT: 3.5, Mark.GOOD: 1.5, Mark.FAIR: 0.0}
 const MARK_POINTS := {Mark.PERFECT: 200, Mark.GOOD: 80, Mark.FAIR: 0}
 const HAT_POINTS := 30
 const STREAK_BONUS := 0.25
 const STREAK_MAX := 8
 
-const START_TIME := 14.0
-const MAX_TIME := 45.0
+const START_TIME := 10.0
+const MAX_TIME := 38.0
 # average speed the timetable asks for, first stop and in the long run. the second is more
 # than bends and brakes allow, so every run ends
-const PACE_FROM := 7.5
-const PACE_TO := 14.0
+const PACE_FROM := 8.5
+const PACE_TO := 15.0
 const PACE_STOPS := 7.0
 const TICK_FROM := 5.0
 const LEG := Vector2(210.0, 300.0)
@@ -66,7 +66,7 @@ const WHISTLE_REACH := 60.0
 # seconds of whistle until it moves
 const NERVE_FROM := 0.35
 const NERVE_TO := 1.2
-const BUMP_COST := 3.0
+const BUMP_COST := 5.0
 
 const LAY_PER_STEP := 2
 const EASE_IN_TIME := 0.8
@@ -406,7 +406,7 @@ func _reset(place: int) -> void:
 	_open_station(_stations[0], s)
 	for i in 2:
 		_plan_leg()
-	time_left = float(diff(20.0, START_TIME, 10.0)) + (_ahead[1].stop_at - s) / (pace(1) * _pace_scale())
+	time_left = float(diff(15.0, START_TIME, 7.0)) + (_ahead[1].stop_at - s) / (pace(1) * _pace_scale())
 	phase = Phase.LAYING
 
 
@@ -515,7 +515,7 @@ func _drive(delta: float) -> void:
 	var strain := Vector2(train.force.x / _soft_side(), train.force.y / _soft_brake()).length()
 	unease = unease + (0.5 + (strain - 1.0) * 2.4) * delta if strain > 1.0 else maxf(unease - delta * 0.7, 0.0)
 	if unease >= 1.0:
-		_jolt(float(diff(2.0, JOLT_COST, 4.5)), "HATS OFF!")
+		_jolt(float(diff(3.5, JOLT_COST, 7.0)), "HATS OFF!")
 
 
 func _jolt(cost: float, why: String) -> void:
@@ -675,7 +675,7 @@ func _meet_beasts(delta: float) -> void:
 			one.toss = Vector3(one.side * 5.0, 7.0, 0)
 			speed *= 0.4
 			_sound(&"crash")
-			_jolt(float(diff(2.0, BUMP_COST, 4.5)), "BUMP!")
+			_jolt(float(diff(3.5, BUMP_COST, 7.0)), "BUMP!")
 
 
 func next_beast() -> Standing:

@@ -8,8 +8,7 @@ const SHELF := {
 	"id": HOME, "title": "ONEBOXX MANYGAMES", "scene": "res://games/home/Home.tscn",
 	"pad": preload("res://scripts/console/pads/ButtonPad.gd"),
 }
-# controls: printed on the shelf, emblem: Node3D shown with the cartridge, is_special: comes with
-# the purchase. until then it only plays its demo
+# controls: printed on the shelf, emblem: Node3D shown with the cartridge
 const GAMES: Array[Dictionary] = [
 	{
 		"id": &"tin_platoon", "title": "PLATOON BOXX", "controls": "TWO STICKS", "color": Color("5a6b34"),
@@ -102,37 +101,37 @@ const GAMES: Array[Dictionary] = [
 		"emblem": preload("res://games/tin_beat/Emblem.gd"),
 	},
 	{
-		"id": &"tin_kite", "title": "KITE BOXX", "controls": "STEER + PULL", "color": Color("3a7f9a"), "is_special": true,
+		"id": &"tin_kite", "title": "KITE BOXX", "controls": "STEER + PULL", "color": Color("3a7f9a"),
 		"scene": "res://games/tin_kite/TinKite.tscn",
 		"pad": preload("res://scripts/console/pads/KitePad.gd"),
 		"emblem": preload("res://games/tin_kite/Emblem.gd"),
 	},
 	{
-		"id": &"tin_trapeze", "title": "TRAPEZE BOXX", "controls": "ONE JUMP BUTTON", "color": Color("a8443f"), "is_special": true,
+		"id": &"tin_trapeze", "title": "TRAPEZE BOXX", "controls": "ONE JUMP BUTTON", "color": Color("a8443f"),
 		"scene": "res://games/tin_trapeze/TinTrapeze.tscn",
 		"pad": preload("res://scripts/console/pads/TrapezePad.gd"),
 		"emblem": preload("res://games/tin_trapeze/Emblem.gd"),
 	},
 	{
-		"id": &"tin_central", "title": "CENTRAL BOXX", "controls": "EIGHT JACKS + CORDS", "color": Color("3f6f8f"), "is_special": true,
+		"id": &"tin_central", "title": "CENTRAL BOXX", "controls": "EIGHT JACKS + CORDS", "color": Color("3f6f8f"),
 		"scene": "res://games/tin_central/TinCentral.tscn",
 		"pad": preload("res://scripts/console/pads/JackPad.gd"),
 		"emblem": preload("res://games/tin_central/Emblem.gd"),
 	},
 	{
-		"id": &"tin_safari", "title": "SAFARI BOXX", "controls": "A CAMERA TO HOLD", "color": Color("8a7a3a"), "is_special": true,
+		"id": &"tin_safari", "title": "SAFARI BOXX", "controls": "A CAMERA TO HOLD", "color": Color("8a7a3a"),
 		"scene": "res://games/tin_safari/TinSafari.tscn",
 		"pad": preload("res://scripts/console/pads/CameraPad.gd"),
 		"emblem": preload("res://games/tin_safari/Emblem.gd"),
 	},
 	{
-		"id": &"tin_rocket", "title": "ROCKET BOXX", "controls": "FIVE INSTRUMENTS", "color": Color("4a4f8c"), "is_special": true,
+		"id": &"tin_rocket", "title": "ROCKET BOXX", "controls": "FIVE INSTRUMENTS", "color": Color("4a4f8c"),
 		"scene": "res://games/tin_rocket/TinRocket.tscn",
 		"pad": preload("res://scripts/console/pads/RocketPad.gd"),
 		"emblem": preload("res://games/tin_rocket/Emblem.gd"),
 	},
 	{
-		"id": &"tin_patch", "title": "PATCH BOXX", "controls": "WRENCH, PRESS + PUMP", "color": Color("c45b2c"), "is_special": true,
+		"id": &"tin_patch", "title": "PATCH BOXX", "controls": "WRENCH, PRESS + PUMP", "color": Color("c45b2c"),
 		"scene": "res://games/tin_patch/TinPatch.tscn",
 		"pad": preload("res://scripts/console/pads/TirePad.gd"),
 		"emblem": preload("res://games/tin_patch/Emblem.gd"),

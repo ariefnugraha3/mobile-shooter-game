@@ -20,7 +20,7 @@ const VIP_FACTOR := 2.0
 const STREAK_BONUS := 0.1
 const STREAK_MAX := 20
 # served one after the other for a star to come back
-const COMEBACK := 10
+const COMEBACK := 15
 const LOST_TIME := 1.6
 const TEACH := 3
 # the demo behind the title never gets busier than this
@@ -273,7 +273,7 @@ func _serve(guest: Kitchen.Guest, count: int) -> void:
 	_plate.serve(Vector3(SPOTS[guest.slot], 0, -3.75))
 	_sound(&"ding", 1.0 + mini(streak, 10) * 0.02)
 	noted.emit("%s+%d" % ["GOLD " if guest.is_vip else "", roundi(won / 5.0) * 5])
-	if streak % int(diff(7, COMEBACK, 15)) == 0 and stars < max_stars():
+	if streak % int(diff(10, COMEBACK, 20)) == 0 and stars < max_stars():
 		stars += 1
 		announced.emit("STAR BACK")
 		_sound(&"upgrade")

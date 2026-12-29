@@ -19,23 +19,23 @@ enum Sign { STAR, MOON, HEART, KEY, FISH, CUP, TREE, UMBRELLA }
 const HOUSES := 8
 const COLUMNS := 4
 const CORDS := 4
-const FUSES := 5
+const FUSES := 3
 const RINGING_MOST := 4
 
-const PATIENCE := 15.0
-const HURRY := 0.017
-const PAUSE := 4.2
-const DENSER := 0.027
+const PATIENCE := 11.0
+const HURRY := 0.024
+const PAUSE := 3.5
+const DENSER := 0.032
 const TALK := Vector2(4.5, 8.0)
 const SHORTER := 0.006
 # how much of the patience a wrong number costs
-const WRONG_COST := 0.22
-const URGENT_FROM := 9
-const URGENT_ODDS := 0.14
-const URGENT_PACE := 1.8
+const WRONG_COST := 0.38
+const URGENT_FROM := 6
+const URGENT_ODDS := 0.18
+const URGENT_PACE := 1.9
 const STREAK_STEP := 6
 const MOST_TIMES := 5
-const FUSE_STREAK := 12
+const FUSE_STREAK := 16
 
 
 class House:
@@ -77,17 +77,17 @@ var _next_in := 0.0
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	max_fuses = int(Difficulty.pick(level, FUSES, FUSES, 4))
-	patience = float(Difficulty.pick(level, 20.0, PATIENCE, 11.5))
-	hurry = float(Difficulty.pick(level, 0.011, HURRY, 0.025))
-	pause = float(Difficulty.pick(level, 5.2, PAUSE, 3.2))
-	denser = float(Difficulty.pick(level, 0.018, DENSER, 0.038))
+	max_fuses = int(Difficulty.pick(level, 4, FUSES, 2))
+	patience = float(Difficulty.pick(level, 14.5, PATIENCE, 8.2))
+	hurry = float(Difficulty.pick(level, 0.015, HURRY, 0.032))
+	pause = float(Difficulty.pick(level, 4.4, PAUSE, 2.7))
+	denser = float(Difficulty.pick(level, 0.02, DENSER, 0.044))
 	talk = Difficulty.pick(level, Vector2(3.8, 6.5), TALK, Vector2(5.2, 9.2))
-	wrong_cost = float(Difficulty.pick(level, 0.12, WRONG_COST, 0.35))
-	urgent_from = int(Difficulty.pick(level, 15, URGENT_FROM, 4))
-	urgent_odds = float(Difficulty.pick(level, 0.08, URGENT_ODDS, 0.24))
-	urgent_pace = float(Difficulty.pick(level, 1.45, URGENT_PACE, 2.2))
-	fuse_streak = int(Difficulty.pick(level, 8, FUSE_STREAK, 18))
+	wrong_cost = float(Difficulty.pick(level, 0.24, WRONG_COST, 0.55))
+	urgent_from = int(Difficulty.pick(level, 11, URGENT_FROM, 3))
+	urgent_odds = float(Difficulty.pick(level, 0.1, URGENT_ODDS, 0.28))
+	urgent_pace = float(Difficulty.pick(level, 1.5, URGENT_PACE, 2.25))
+	fuse_streak = int(Difficulty.pick(level, 12, FUSE_STREAK, 24))
 	ringing_most = int(Difficulty.pick(level, 3, RINGING_MOST, RINGING_MOST))
 
 

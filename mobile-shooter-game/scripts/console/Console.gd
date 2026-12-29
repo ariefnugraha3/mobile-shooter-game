@@ -73,7 +73,7 @@ func _ready() -> void:
 	add_child(bgm)
 	add_child(shop)
 	shop.open(save, picture)
-	save.recorded.connect(breaks.run_ended)
+	save.recorded.connect(_on_game_over_recorded)
 
 	_modal_layer = CanvasLayer.new()
 	_modal_layer.layer = MODAL_LAYER
@@ -128,6 +128,13 @@ func _ready() -> void:
 	apply_quality(save.quality, false)
 	_plug_in(Cartridges.HOME)
 	_apply_menu_pad_immediate(false)
+
+
+func _process(delta: float) -> void:
+	if is_swapping or _is_held or cartridge == null or cartridge.id == Cartridges.HOME:
+		return
+	if cartridge.has_method(&"is_simulating") and bool(cartridge.call(&"is_simulating")):
+		breaks.add_play_time(delta)
 
 
 func _exit_tree() -> void:
@@ -279,24 +286,16 @@ func press_start() -> void:
 			begin(cartridge.press_start)
 
 
-# every start and restart comes through here. a special game that was not paid for shows the offer
-# instead, and after a run there may be an ad first
+# every start and restart comes through here (all minigames are free to play)
 func begin(action: Callable) -> void:
 	if is_swapping or _is_held:
 		return
-	if not may_play(cartridge.id):
-		show_offer()
-		return
-	await _take_break()
 	action.call()
 
 
 # opens the Easy / Medium / Hard selector before starting a cartridge run
 func begin_with_difficulty(action: Callable) -> void:
 	if is_swapping or _is_held:
-		return
-	if not may_play(cartridge.id):
-		show_offer()
 		return
 	audio.play(&"move")
 	_pending_start = action
@@ -305,8 +304,8 @@ func begin_with_difficulty(action: Callable) -> void:
 	sync_menu_pad()
 
 
-func may_play(id: StringName) -> bool:
-	return shop.is_owned or not Cartridges.find(id).has("is_special")
+func may_play(_id: StringName) -> bool:
+	return true
 
 
 func show_offer() -> void:
@@ -377,12 +376,14 @@ func insert(id: StringName) -> void:
 	if is_swapping or _is_held:
 		return
 	is_swapping = true
-	await _take_break()
 	if id != Cartridges.HOME:
 		save.last_played = id
 		save.write()
 	audio.stop_loops()
 	bgm.stop_theme(false)
+	var leaving_game := cartridge != null and cartridge.id != Cartridges.HOME and id == Cartridges.HOME
+	if leaving_game:
+		await _take_eject_break()
 	audio.play(&"insert")
 	cartridge.process_mode = Node.PROCESS_MODE_DISABLED
 	_kill_bay_tweens()
@@ -496,6 +497,7 @@ func _plug_in(id: StringName) -> void:
 			old.get_parent().remove_child(old)
 			old.queue_free()
 	MeshFactory.trim_for_cartridge()
+	breaks.reset_play_time()
 	set_hurt(0.0)
 	var info := Cartridges.find(id)
 	pad = info.pad.new()
@@ -546,6 +548,8 @@ func _wants_menu_pad() -> bool:
 func _flush_menu_pad() -> void:
 	_menu_sync_queued = false
 	if is_swapping or menu_pad == null:
+		return
+	if _try_start_game_over_ad():
 		return
 	var want := _wants_menu_pad()
 	_menu_pad_active = want
@@ -784,9 +788,30 @@ func _fade(from: float, to: float) -> void:
 	await tween.finished
 
 
-func _take_break() -> void:
-	if not breaks.take(Time.get_ticks_msec() / 1000.0, shop.ads.is_ready() and not shop.is_owned):
+func _on_game_over_recorded() -> void:
+	if cartridge == null or cartridge.id == Cartridges.HOME:
 		return
+	breaks.record_game_over()
+
+
+func _try_start_game_over_ad() -> bool:
+	if _is_held or is_swapping or not breaks.is_game_over_ad_pending():
+		return false
+	if _active_hud == null or not is_instance_valid(_active_hud) or _active_hud.active_menu() != &"over":
+		return false
+	if not breaks.take_game_over(shop.ads.is_ready() and not shop.is_owned):
+		return false
+	_show_ad_hold()
+	return true
+
+
+func _take_eject_break() -> void:
+	if not breaks.take_eject(shop.ads.is_ready() and not shop.is_owned):
+		return
+	await _show_ad_hold()
+
+
+func _show_ad_hold() -> void:
 	_push_hold(&"ad")
 	audio.stop_loops()
 	bgm.set_paused(true)
@@ -803,7 +828,6 @@ func _on_difficulty_picked(level: Difficulty.Level) -> void:
 	_pending_start = Callable()
 	_pop_hold(&"picker")
 	if action.is_valid():
-		await _take_break()
 		action.call()
 
 

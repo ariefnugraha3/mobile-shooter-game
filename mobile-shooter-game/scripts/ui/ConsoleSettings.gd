@@ -411,7 +411,7 @@ func refresh() -> void:
 			_nav.text = Loc.t(&"settings_nav")
 		Page.REMOVE_ADS:
 			_header.text = Loc.t(&"setting_remove_ads")
-			_ads_desc.text = Loc.t(&"remove_ads_desc") % Cartridges.special().size()
+			_ads_desc.text = Loc.t(&"remove_ads_desc")
 			_ads_buy.text = _buy_tag()
 			_ads_restore.text = Loc.t(&"restore")
 			_ads_back.text = Loc.t(&"back")

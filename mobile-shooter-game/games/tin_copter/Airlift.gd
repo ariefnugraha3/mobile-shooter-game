@@ -33,14 +33,14 @@ const GRAB := 0.5
 const BOARD_TIME := 0.5
 const LEAVE_TIME := 0.34
 
-const TANK := 45.0
-const BURN := 0.7
-const BURN_NOTCH := 0.09
+const TANK := 36.0
+const BURN := 0.95
+const BURN_NOTCH := 0.12
 # seconds of fuel for each person brought home. half of it is left after so many people, and it
 # goes on shrinking, so that every run ends
-const GAIN := 7.0
-const GAIN_HALF := 130.0
-const BUMP_COST := 6.0
+const GAIN := 5.5
+const GAIN_HALF := 110.0
+const BUMP_COST := 10.0
 const BUMP_REST := 1.1
 
 const WIND_FROM := 2
@@ -82,9 +82,9 @@ var _calm_left := 5.0
 
 
 func apply_difficulty(level: Difficulty.Level) -> void:
-	burn_scale = float(Difficulty.pick(level, 0.8, 1.0, 1.2))
-	gain_scale = float(Difficulty.pick(level, 1.22, 1.0, 0.85))
-	bump_cost = float(Difficulty.pick(level, 4.0, BUMP_COST, 9.0))
+	burn_scale = float(Difficulty.pick(level, 0.82, 1.0, 1.25))
+	gain_scale = float(Difficulty.pick(level, 1.2, 1.0, 0.82))
+	bump_cost = float(Difficulty.pick(level, 7.0, BUMP_COST, 14.0))
 	wind_from = int(Difficulty.pick(level, 4, WIND_FROM, 1))
 	wind_scale = float(Difficulty.pick(level, 0.7, 1.0, 1.2))
 	calm_scale = float(Difficulty.pick(level, 1.3, 1.0, 0.75))
