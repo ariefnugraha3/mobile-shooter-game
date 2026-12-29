@@ -5,8 +5,30 @@ extends RefCounted
 
 # one product, bought once: no more ads
 const PRODUCT := "oneboxx_full"
-# google's own ids for trying things out. replace them before the release, never click on real ads
+# AdMob App IDs (configured in AndroidManifest.xml / Info.plist)
+const APP_IDS := {
+	"Android": "ca-app-pub-4245861986187797~8291084099",
+	"iOS": "",
+}
+# Production interstitial ad units (used in release builds only)
+# Default Android unit: close-mini-game
 const AD_UNITS := {
+	"Android": "ca-app-pub-4245861986187797/1342532363",
+	"iOS": "ca-app-pub-3940256099942544/4411468910",
+}
+# Per-placement production interstitial units
+const PLACEMENT_UNITS := {
+	&"eject": {
+		"Android": "ca-app-pub-4245861986187797/1342532363", # close-mini-game
+		"iOS": "ca-app-pub-3940256099942544/4411468910",
+	},
+	&"game_over": {
+		"Android": "ca-app-pub-4245861986187797/7489655232", # game-over-three-times
+		"iOS": "ca-app-pub-3940256099942544/4411468910",
+	},
+}
+# Google's official test interstitial units (always used automatically in debug builds)
+const TEST_AD_UNITS := {
 	"Android": "ca-app-pub-3940256099942544/1033173712",
 	"iOS": "ca-app-pub-3940256099942544/4411468910",
 }

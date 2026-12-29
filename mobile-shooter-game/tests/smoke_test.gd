@@ -4519,37 +4519,58 @@ class TestAds extends AdLink:
 		await closed
 
 
-# all 21 games free & unlocked; ad plays immediately on eject after >= 25s active play, removable via No Ads
+# all 21 games free & unlocked; ad plays immediately on eject after >= 60s active play, removable via No Ads
 func _test_shop() -> void:
 	var shop := _console.shop
 	_check(shop.store.get_script() == StoreLink and not shop.ads.is_ready() and not shop.is_owned, "without the plugins the shop is closed and there are no ads")
 	_check(ShopConfig.AD_UNITS.values().all(func(unit: String) -> bool: return unit.begins_with("ca-app-pub-")), "every platform has an ad unit")
+	_check(ShopConfig.APP_IDS.Android.begins_with("ca-app-pub-") and "~" in ShopConfig.APP_IDS.Android
+			and AdMobLink.unit_for(&"eject", true, "Android").begins_with(ShopConfig.TEST_PUBLISHER)
+			and AdMobLink.unit_for(&"game_over", true, "Android").begins_with(ShopConfig.TEST_PUBLISHER)
+			and AdMobLink.unit_for(&"eject", false, "Android") == "ca-app-pub-4245861986187797/1342532363"
+			and AdMobLink.unit_for(&"game_over", false, "Android") == "ca-app-pub-4245861986187797/7489655232"
+			and AdMobLink.unit_for(&"eject", false, "Android") != AdMobLink.unit_for(&"game_over", false, "Android")
+			and ResourceLoader.exists(AdMobLink.API + "InterstitialAdLoader.gd")
+			and ResourceLoader.exists(AdMobLink.API + "listeners/OnInitializationCompleteListener.gd"),
+			"AdMob plugin installed with test IDs in debug and distinct eject/game_over IDs in release")
 	shop.buy()
 	_check(not shop.is_waiting and not shop.is_owned, "a closed shop sells nothing")
 
-	# AdBreaks: 25s eject rule + 3x game-over rule, delta clamping, resets, and ad-not-ready safety
+	# AdBreaks: 60s eject rule + 3x short-play eject rule + 3x game-over rule, delta clamping & resets
 	var breaks := AdBreaks.new()
-	_check(is_equal_approx(AdBreaks.EJECT_MIN_PLAY, 25.0) and AdBreaks.GAME_OVER_AD_COUNT == 3,
-			"ad thresholds are 25s eject and 3 game overs")
-	_check(not breaks.take_eject(true) and not breaks.take_game_over(true), "no ad before anything was played")
-	breaks.add_play_time(24.9)
-	_check(not breaks.can_show_on_eject() and not breaks.take_eject(true), "under 25s shows no ad and resets")
+	_check(is_equal_approx(AdBreaks.EJECT_MIN_PLAY, 60.0) and AdBreaks.EJECT_AD_COUNT == 3 and AdBreaks.GAME_OVER_AD_COUNT == 3,
+			"ad thresholds are 60s eject, 3 short ejects, and 3 game overs")
+	_check(not breaks.take_eject(true) and breaks.short_ejects == 0 and not breaks.take_game_over(true),
+			"opening without playing shows no ad and does not count as a short eject")
+	for _i in 239:
+		breaks.add_play_time(0.25)
+	_check(not breaks.can_show_on_eject() and not breaks.take_eject(true) and breaks.short_ejects == 1,
+			"1st under-60s eject shows no ad and counts 1/3")
+	breaks.add_play_time(0.25)
+	_check(not breaks.take_eject(true) and breaks.short_ejects == 2,
+			"2nd under-60s eject shows no ad and counts 2/3")
+	breaks.add_play_time(0.25)
+	breaks.record_game_over()
+	_check(breaks.can_show_on_eject() and breaks.take_eject(true) and breaks.short_ejects == 0 and breaks.game_overs == 0 and is_equal_approx(breaks.play_time, 0.0),
+			"3rd under-60s eject triggers ad once and resets all counters")
 	breaks.add_play_time(100.0)
 	_check(is_equal_approx(breaks.play_time, 0.25), "huge frame delta is clamped safely")
 	breaks.reset_play_time()
-	for _i in 100:
+	for _i in 240:
 		breaks.add_play_time(0.25)
-	_check(breaks.can_show_on_eject() and breaks.take_eject(true) and not breaks.take_eject(true), "25s active play triggers ad on eject once and resets")
-	for _i in 100:
+	_check(breaks.can_show_on_eject() and breaks.take_eject(true) and not breaks.take_eject(true), "60s active play triggers ad on eject once and resets")
+	for _i in 240:
 		breaks.add_play_time(0.25)
 	_check(not breaks.take_eject(false) and not breaks.take_eject(true), "unready ad is skipped and does not linger")
+	breaks.add_play_time(0.25)
+	breaks.take_eject(true)
 	breaks.record_game_over()
 	breaks.record_game_over()
 	_check(not breaks.is_game_over_ad_pending() and not breaks.take_game_over(true), "first 2 game overs show no ad")
 	breaks.record_game_over()
 	breaks.add_play_time(0.25)
-	_check(breaks.is_game_over_ad_pending() and breaks.take_game_over(true) and breaks.game_overs == 0 and is_equal_approx(breaks.play_time, 0.0),
-			"3rd game over triggers ad once and resets both counters")
+	_check(breaks.is_game_over_ad_pending() and breaks.take_game_over(true) and breaks.game_overs == 0 and breaks.short_ejects == 0 and is_equal_approx(breaks.play_time, 0.0),
+			"3rd game over triggers ad once and resets all counters")
 	breaks.record_game_over()
 	breaks.record_game_over()
 	breaks.record_game_over()
@@ -4557,10 +4578,10 @@ func _test_shop() -> void:
 			"unready 3rd game-over ad is skipped and resets counter")
 	breaks.record_game_over()
 	breaks.record_game_over()
-	for _i in 100:
+	for _i in 240:
 		breaks.add_play_time(0.25)
-	_check(breaks.take_eject(true) and breaks.game_overs == 0 and is_equal_approx(breaks.play_time, 0.0),
-			"eject ad resets both counters so next death does not double-ad")
+	_check(breaks.take_eject(true) and breaks.game_overs == 0 and breaks.short_ejects == 0 and is_equal_approx(breaks.play_time, 0.0),
+			"eject ad resets all counters so next death does not double-ad")
 
 	# zero premium/locked games: every game (including former special games) is playable for free
 	var store := TestStore.new()
@@ -4590,11 +4611,11 @@ func _test_shop() -> void:
 	_console.press_start()
 	await _frames(2)
 	_check(_console.cartridge.get("state") == 1 and ads.shown == 0, "game starts immediately with no ad")
-	# ejecting after < 25s shows no ad
+	# ejecting after < 60s shows no ad
 	_console.breaks.add_play_time(0.25)
 	_console.eject()
 	await _wait_swap()
-	_check(ads.shown == 0 and _console.cartridge is Home, "ejecting under 25s shows no ad")
+	_check(ads.shown == 0 and _console.cartridge is Home, "ejecting under 60s shows no ad")
 
 	# No Ads offer (opened from Home strip REMOVE ADS pill) fits smallest picture in pixel font across languages
 	home = _console.cartridge as Home
@@ -4642,12 +4663,12 @@ func _test_shop() -> void:
 	hud = home.get_node("%HomeHud")
 	_check(not hud._no_ads.visible, "the shelf hides NO ADS pill when owned")
 
-	# owning No Ads skips eject ad even after >= 25s
+	# owning No Ads skips eject ad even after >= 60s
 	await _insert(&"tin_rally")
-	_console.breaks.play_time = 30.0
+	_console.breaks.play_time = 65.0
 	_console.eject()
 	await _wait_swap()
-	_check(ads.shown == 0 and _console.cartridge is Home, "owning No Ads skips eject ad even after >= 25s")
+	_check(ads.shown == 0 and _console.cartridge is Home, "owning No Ads skips eject ad even after >= 60s")
 
 	# ToyStoreLink purchase is never persisted
 	_console.save.is_owned = false
@@ -4657,7 +4678,7 @@ func _test_shop() -> void:
 	shop.store.bought.emit()
 	_check(shop.is_owned and not _console.save.is_owned and not SaveData.new(_save_path).is_owned, "what the toy store sells is not kept")
 
-	# Eject ad triggers immediately after >= 25s active play (cumulative across restarts in same cartridge)
+	# Eject ad triggers immediately after >= 60s active play (cumulative across restarts in same cartridge)
 	shop.is_owned = false
 	ads = TestAds.new()
 	shop.use(TestStore.new(), ads)
@@ -4667,44 +4688,44 @@ func _test_shop() -> void:
 	# menu demo does NOT count as play time
 	var before_menu_t := _console.breaks.play_time
 	await _frames(6)
-	_check(is_equal_approx(_console.breaks.play_time, before_menu_t), "title menu demo does not count toward 25s ad timer")
+	_check(is_equal_approx(_console.breaks.play_time, before_menu_t), "title menu demo does not count toward 60s ad timer")
 	rally.start_run()
 	await _frames(6)
-	_check(_console.breaks.play_time > 0.0, "active gameplay accumulates 25s ad timer (%.3f s)" % _console.breaks.play_time)
-	# simulate 12s + restart + 14s (= 26s total in same cartridge) -> pause does NOT count
-	_console.breaks.play_time = 12.0
+	_check(_console.breaks.play_time > 0.0, "active gameplay accumulates 60s ad timer (%.3f s)" % _console.breaks.play_time)
+	# simulate 28s + restart + 33s (= 61s total in same cartridge) -> pause does NOT count
+	_console.breaks.play_time = 28.0
 	rally.set_paused(true)
 	var paused_t := _console.breaks.play_time
 	await _frames(6)
-	_check(is_equal_approx(_console.breaks.play_time, paused_t), "paused time does not count toward 25s ad timer")
+	_check(is_equal_approx(_console.breaks.play_time, paused_t), "paused time does not count toward 60s ad timer")
 	rally.set_paused(false)
 	rally._end_run()
 	_console.press_start()
 	await _frames(2)
 	_console.press_start()
 	await _frames(3)
-	_check(ads.shown == 0 and _console.breaks.play_time >= 12.0, "restarting within cartridge shows no ad and keeps play time")
-	_console.breaks.play_time = 26.0
+	_check(ads.shown == 0 and _console.breaks.play_time >= 28.0, "restarting within cartridge shows no ad and keeps play time")
+	_console.breaks.play_time = 61.0
 	_console.eject()
 	await _frames(3)
-	_check(ads.shown == 1 and _console.is_held() and _console.cartridge.id == &"tin_rally", "ejecting after >= 25s shows ad immediately before returning to Home")
+	_check(ads.shown == 1 and _console.is_held() and _console.cartridge.id == &"tin_rally", "ejecting after >= 60s shows ad immediately before returning to Home")
 	ads.closed.emit()
 	await _wait_swap()
 	_check(ads.shown == 1 and _console.cartridge is Home and not _console.is_held(), "after ad closes, eject completes to Home shelf")
 
-	# SETTINGS -> EJECT GAME after >= 25s also shows ad immediately
+	# SETTINGS -> EJECT GAME after >= 60s also shows ad immediately
 	await _insert(&"tin_kite")
 	_console.open_settings()
 	await _frames(2)
-	_console.breaks.play_time = 25.0
+	_console.breaks.play_time = 60.0
 	_console.eject_from_settings()
 	await _frames(3)
-	_check(ads.shown == 2 and _console.is_held() and _console.cartridge.id == &"tin_kite", "SETTINGS -> EJECT GAME after 25s shows ad immediately")
+	_check(ads.shown == 2 and _console.is_held() and _console.cartridge.id == &"tin_kite", "SETTINGS -> EJECT GAME after 60s shows ad immediately")
 	ads.closed.emit()
 	await _wait_swap()
 	_check(ads.shown == 2 and _console.cartridge is Home and is_equal_approx(_console.breaks.play_time, 0.0), "eject completes to Home and resets timer")
 
-	# 3x game over shows an ad immediately when the 3rd Game Over screen appears (even under 25s)
+	# 3x game over shows an ad immediately when the 3rd Game Over screen appears (even under 60s)
 	_console.breaks.game_overs = 0
 	await _insert(&"tin_rally")
 	rally = _console.cartridge
@@ -4717,7 +4738,7 @@ func _test_shop() -> void:
 	await _frames(3)
 	_check(ads.shown == 2 and _console.breaks.game_overs == 2, "2nd game over shows no ad")
 	rally.start_run()
-	_console.breaks.play_time = 25.0
+	_console.breaks.play_time = 60.0
 	rally._end_run()
 	await _frames(4)
 	_check(ads.shown == 3 and _console.is_held() and _console.breaks.game_overs == 0 and is_equal_approx(_console.breaks.play_time, 0.0),
@@ -4729,6 +4750,27 @@ func _test_shop() -> void:
 	await _wait_swap()
 	_check(ads.shown == 3 and _console.cartridge is Home, "ejecting right after 3x game-over ad does not double-ad")
 
+	# 3x short-play eject across same/different games shows the eject ad on the 3rd eject
+	_console.breaks.short_ejects = 0
+	_console.breaks.game_overs = 0
+	await _insert(&"tin_rally")
+	_console.breaks.play_time = 10.0
+	_console.eject()
+	await _wait_swap()
+	_check(ads.shown == 3 and _console.breaks.short_ejects == 1, "1st short-play eject shows no ad")
+	await _insert(&"tin_rally")
+	_console.breaks.play_time = 15.0
+	_console.eject()
+	await _wait_swap()
+	_check(ads.shown == 3 and _console.breaks.short_ejects == 2, "2nd short-play eject (same game) shows no ad")
+	await _insert(&"tin_kite")
+	_console.breaks.play_time = 8.0
+	_console.eject()
+	await _frames(3)
+	_check(ads.shown == 4 and _console.is_held() and _console.breaks.short_ejects == 0, "3rd short-play eject (different game) shows eject ad immediately")
+	ads.closed.emit()
+	await _wait_swap()
+
 	# owning No Ads skips 3x game-over ad too
 	shop.is_owned = true
 	await _insert(&"tin_rally")
@@ -4737,7 +4779,7 @@ func _test_shop() -> void:
 		rally.start_run()
 		rally._end_run()
 		await _frames(2)
-	_check(ads.shown == 3 and not _console.is_held(), "owning No Ads skips 3x game-over ad")
+	_check(ads.shown == 4 and not _console.is_held(), "owning No Ads skips 3x game-over ad")
 	shop.is_owned = false
 	shop.use(StoreLink.new(), AdLink.new())
 

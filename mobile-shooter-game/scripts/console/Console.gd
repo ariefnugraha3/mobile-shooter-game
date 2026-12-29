@@ -799,23 +799,23 @@ func _try_start_game_over_ad() -> bool:
 		return false
 	if _active_hud == null or not is_instance_valid(_active_hud) or _active_hud.active_menu() != &"over":
 		return false
-	if not breaks.take_game_over(shop.ads.is_ready() and not shop.is_owned):
+	if not breaks.take_game_over(shop.ads.is_ready_for(&"game_over") and not shop.is_owned):
 		return false
-	_show_ad_hold()
+	_show_ad_hold(&"game_over")
 	return true
 
 
 func _take_eject_break() -> void:
-	if not breaks.take_eject(shop.ads.is_ready() and not shop.is_owned):
+	if not breaks.take_eject(shop.ads.is_ready_for(&"eject") and not shop.is_owned):
 		return
-	await _show_ad_hold()
+	await _show_ad_hold(&"eject")
 
 
-func _show_ad_hold() -> void:
+func _show_ad_hold(placement := &"eject") -> void:
 	_push_hold(&"ad")
 	audio.stop_loops()
 	bgm.set_paused(true)
-	await shop.ads.show_ad()
+	await shop.ads.show_ad_for(placement)
 	audio.set_suspended(false)
 	bgm.set_paused(false)
 	_pop_hold(&"ad")
