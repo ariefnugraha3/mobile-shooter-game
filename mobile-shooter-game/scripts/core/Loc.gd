@@ -21,7 +21,7 @@ const STRINGS := {
 	# home shelf
 	&"play": {&"en": "PLAY", &"id": "MAIN"},
 	&"watch": {&"en": "WATCH", &"id": "TONTON"},
-	&"no_ads": {&"en": "NO ADS", &"id": "NO IKLAN"},
+	&"no_ads": {&"en": "REMOVE ADS", &"id": "HILANGKAN IKLAN"},
 	&"special_game": {&"en": "SPECIAL GAME", &"id": "GAME SPESIAL"},
 	&"best_fmt": {&"en": "BEST %06d", &"id": "REKOR %06d"},
 

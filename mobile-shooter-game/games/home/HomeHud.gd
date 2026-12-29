@@ -55,10 +55,9 @@ func _ready() -> void:
 	var name_bot := UiStyle.label("MANYGAMES", 1, UiStyle.INK)
 	name_bot.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	brand_col.add_child(name_bot)
-	_no_ads = UiStyle.button("NO ADS", 2)
+	_no_ads = UiStyle.button(Loc.t(&"no_ads"), 2)
 	_no_ads.touch_margin = 6.0
-	for state: String in ["normal", "hover", "pressed"]:
-		_no_ads.add_theme_stylebox_override(state, UiStyle.padded(UiStyle.block(UiStyle.AMBER, UiStyle.AMBER.darkened(0.45)), 5, 1))
+	_style_no_ads()
 	_no_ads.tapped.connect(_console.show_offer)
 	strip.add_child(_no_ads)
 	_count = UiStyle.label("", 2, UiStyle.INK_DIM)
@@ -149,10 +148,21 @@ func _show_game(index: int) -> void:
 	_best.text = Loc.t(&"best_fmt") % _console.save.best_of(game.id)
 	_best.add_theme_color_override("font_color", UiStyle.INK)
 	_no_ads.text = Loc.t(&"no_ads")
+	_style_no_ads()
 	_no_ads.visible = not _console.shop.is_owned
 	var ctrl_key := StringName("ctrl_%s" % String(game.id))
 	_controls.text = Loc.t(ctrl_key) if Loc.STRINGS.has(ctrl_key) else game.controls
 	_count.text = "%d/%d" % [index + 1, Home.games.size()]
+
+
+func _style_no_ads() -> void:
+	var font := PixelFont.get_font()
+	var text_w := font.get_string_size(_no_ads.text, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelFont.SIZE * 2).x
+	var scale := 2 if text_w <= 136.0 else 1
+	_no_ads.add_theme_font_size_override("font_size", PixelFont.SIZE * scale)
+	var pad_y := 1 if scale == 2 else 3
+	for state: String in ["normal", "hover", "pressed"]:
+		_no_ads.add_theme_stylebox_override(state, UiStyle.padded(UiStyle.block(UiStyle.AMBER, UiStyle.AMBER.darkened(0.45)), 5, pad_y))
 
 
 func _on_shop_or_lang_changed() -> void:

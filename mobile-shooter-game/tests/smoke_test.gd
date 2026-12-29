@@ -4596,8 +4596,16 @@ func _test_shop() -> void:
 	await _wait_swap()
 	_check(ads.shown == 0 and _console.cartridge is Home, "ejecting under 25s shows no ad")
 
-	# No Ads offer (opened from Home strip NO ADS pill) fits smallest picture in pixel font across languages
+	# No Ads offer (opened from Home strip REMOVE ADS pill) fits smallest picture in pixel font across languages
 	home = _console.cartridge as Home
+	hud = home.get_node("%HomeHud")
+	var bad_pill := []
+	for pair: Array in [[&"en", "REMOVE ADS"], [&"id", "HILANGKAN IKLAN"]]:
+		_console.set_language(pair[0])
+		if hud._no_ads.text != pair[1] or not PixelFont.supports(hud._no_ads.text) or hud._no_ads.get_combined_minimum_size().x > PsxScreen.HUD_SIZE.x - 120.0:
+			bad_pill.append("%s:%s(%.0f)" % [pair[0], hud._no_ads.text, hud._no_ads.get_combined_minimum_size().x])
+	_console.set_language(&"en")
+	_check(bad_pill.is_empty(), "shelf pill reads REMOVE ADS / HILANGKAN IKLAN and fits strip %s" % [bad_pill])
 	_console.show_offer()
 	await _frames(2)
 	var offer := _console._offer
