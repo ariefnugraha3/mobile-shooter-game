@@ -11,20 +11,65 @@ const DELAY_HOURS := 12
 const DELAY_SECONDS := DELAY_HOURS * 3600
 const APP_TITLE := "ONEBOXX MANYGAMES"
 
-const MESSAGES_EN: Array[String] = [
-	"Ready for a quick break? 21 pocket games are waiting in ONEBOXX!",
-	"It's been 12 hours! Jump back in and beat your high score!",
-	"Your pocket console misses you! Pick a cartridge and play a round!",
-]
+const MESSAGES := {
+	&"en": [
+		"Ready for a quick break? 21 pocket games are waiting in ONEBOXX!",
+		"It's been 12 hours! Jump back in and beat your high score!",
+		"Your pocket console misses you! Pick a cartridge and play a round!",
+	],
+	&"id": [
+		"Kangen main? 21 game saku di ONEBOXX siap dimainkan lagi!",
+		"Sudah 12 jam nih! Yuk santai sebentar dan pecahkan rekor barumu!",
+		"Konsol sakumu menunggu! Pilih satu game dan main sejenak yuk!",
+	],
+	&"es": [
+		"¿Listo para una pausa? ¡21 minijuegos te esperan en ONEBOXX!",
+		"¡Han pasado 12 horas! Vuelve y supera tu récord.",
+		"¡Tu consola portátil te espera! Elige un juego y juega una ronda.",
+	],
+	&"pt": [
+		"Bora uma pausa rápida? 21 minijogos esperam por você no ONEBOXX!",
+		"Já se passaram 12 horas! Volte e bata seu recorde!",
+		"Seu console de bolso está esperando! Escolha um jogo agora.",
+	],
+	&"ru": [
+		"Пора сделать перерыв? 21 мини-игра ждёт тебя в ONEBOXX!",
+		"Прошло 12 часов! Возвращайся и побей свой рекорд!",
+		"Твоя карманная консоль скучает! Выбери игру и сыграй раунд!",
+	],
+	&"zh": [
+		"休息一下吗？ONEBOXX 的 21 款小游戏等你来玩！",
+		"已经 12 小时啦！回来刷新你的最高分吧！",
+		"掌机想你了！挑一款卡带来一局吧！",
+	],
+	&"ja": [
+		"ちょっと一息？ONEBOXX の 21 ゲームが待っています！",
+		"12時間たちました！ハイスコア更新に挑戦しよう！",
+		"ポケット機が待っています！好きなゲームをひと遊び！",
+	],
+	&"fr": [
+		"Une petite pause ? 21 mini-jeux t'attendent dans ONEBOXX !",
+		"12 heures déjà ! Reviens battre ton record !",
+		"Ta console de poche t'attend ! Choisis un jeu et lance-toi !",
+	],
+	&"de": [
+		"Zeit für eine Pause? 21 Minispiele warten in ONEBOXX!",
+		"12 Stunden vorbei! Komm zurück und knack deinen Rekord!",
+		"Deine Taschenkonsole wartet! Schnapp dir ein Spiel!",
+	],
+}
 
-const MESSAGES_ID: Array[String] = [
-	"Kangen main? 21 game saku di ONEBOXX siap dimainkan lagi!",
-	"Sudah 12 jam nih! Yuk santai sebentar dan pecahkan rekor barumu!",
-	"Konsol sakumu menunggu! Pilih satu game dan main sejenak yuk!",
-]
-
-const GAME_MSG_EN := "Ready for another round of %s? Come beat your best score!"
-const GAME_MSG_ID := "Yuk lanjut main %s! Rekor barumu sudah menunggu!"
+const GAME_MSG := {
+	&"en": "Ready for another round of %s? Come beat your best score!",
+	&"id": "Yuk lanjut main %s! Rekor barumu sudah menunggu!",
+	&"es": "¿Otra ronda de %s? ¡Ven a superar tu mejor puntuación!",
+	&"pt": "Mais uma rodada de %s? Venha bater seu recorde!",
+	&"ru": "Ещё раунд в %s? Побей свой лучший результат!",
+	&"zh": "再来一局 %s 吗？刷新你的最高分吧！",
+	&"ja": "%s をもう一勝負？自己ベストを更新しよう！",
+	&"fr": "Une autre partie de %s ? Viens battre ton record !",
+	&"de": "Noch eine Runde %s? Schlag deinen Highscore!",
+}
 
 var enabled := true
 var permission_asked := false
@@ -111,11 +156,11 @@ func set_enabled(value: bool) -> bool:
 
 func pick_message(lang: StringName, last_game_title := "", message_index := -1) -> String:
 	var pool: Array[String] = []
-	var base: Array[String] = MESSAGES_ID if lang == &"id" else MESSAGES_EN
-	for line in base:
+	var base: Array = MESSAGES.get(lang, MESSAGES[&"en"])
+	for line: String in base:
 		pool.append(line)
 	if last_game_title != "":
-		var fmt := GAME_MSG_ID if lang == &"id" else GAME_MSG_EN
+		var fmt: String = GAME_MSG.get(lang, GAME_MSG[&"en"])
 		pool.append(fmt % last_game_title)
 	var idx: int
 	if message_index >= 0:

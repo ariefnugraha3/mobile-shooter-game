@@ -85,6 +85,7 @@ func _process(_delta: float) -> void:
 	var next_text := Loc.t(&"one_moment") if _shop.is_waiting else _price_tag()
 	if _buy.text != next_text:
 		_buy.text = next_text
+		_fit_buy_font()
 	if _buy.disabled != _shop.is_waiting:
 		_buy.disabled = _shop.is_waiting
 	if _restore.disabled != _shop.is_waiting:
@@ -103,6 +104,13 @@ func _localize() -> void:
 	_restore.text = Loc.t(&"restore")
 	_cancel.text = Loc.t(&"not_now")
 	_buy.text = _price_tag()
+	_fit_buy_font()
+
+
+func _fit_buy_font() -> void:
+	var w3 := PixelFont.get_font().get_string_size(_buy.text, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelFont.SIZE * 3).x
+	var scale := 3 if w3 <= 240.0 else 2
+	_buy.add_theme_font_size_override("font_size", PixelFont.SIZE * scale)
 
 
 # the store's own window shows the price as well, so one in letters the font lacks is left out

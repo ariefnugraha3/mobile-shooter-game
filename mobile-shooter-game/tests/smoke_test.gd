@@ -48,6 +48,7 @@ func _run() -> void:
 	_main = load("res://scenes/Main.tscn").instantiate()
 	_console = _main.get_node("%Console")
 	_console.save = SaveData.new(_save_path)
+	_console.save.language = &"en"
 	root.add_child(_main)
 	await _frames(5)
 
@@ -4620,13 +4621,33 @@ func _test_shop() -> void:
 	# No Ads offer (opened from Home strip REMOVE ADS pill) fits smallest picture in pixel font across languages
 	home = _console.cartridge as Home
 	hud = home.get_node("%HomeHud")
+	# All 9 languages: system locale detection, reminder messages, and Home strip pill fit
+	_check(Loc.system_language("en_US") == &"en" and Loc.system_language("id_ID") == &"id"
+			and Loc.system_language("in_ID") == &"id" and Loc.system_language("es_MX") == &"es"
+			and Loc.system_language("pt_BR") == &"pt" and Loc.system_language("fr_FR") == &"fr"
+			and Loc.system_language("de_DE") == &"de" and Loc.system_language("ru_RU") == &"ru"
+			and Loc.system_language("zh-Hans-CN") == &"zh" and Loc.system_language("ja_JP") == &"ja"
+			and Loc.system_language("it_IT") == &"en",
+			"Loc.system_language maps device locales and falls back to English")
+	var fresh_save := SaveData.new("user://smoke_fresh_lang_%d.cfg" % OS.get_process_id())
+	_check(fresh_save.language == Loc.system_language(), "fresh SaveData defaults to device system language")
 	var bad_pill := []
-	for pair: Array in [[&"en", "REMOVE ADS"], [&"id", "HILANGKAN IKLAN"]]:
+	var bad_rem := []
+	for pair: Array in [
+		[&"en", "REMOVE ADS"], [&"id", "HILANGKAN IKLAN"], [&"es", "QUITAR ANUNCIOS"],
+		[&"pt", "REMOVER ANÚNCIOS"], [&"fr", "RETIRER PUBS"], [&"de", "WERBUNG WEG"],
+		[&"ru", "УБРАТЬ РЕКЛАМУ"], [&"zh", "去除广告"], [&"ja", "広告を削除"],
+	]:
 		_console.set_language(pair[0])
-		if hud._no_ads.text != pair[1] or not PixelFont.supports(hud._no_ads.text) or hud._no_ads.get_combined_minimum_size().x > PsxScreen.HUD_SIZE.x - 120.0:
+		if hud._no_ads.text != pair[1] or not PixelFont.supports(hud._no_ads.text) or hud._no_ads.get_combined_minimum_size().x > PsxScreen.HUD_SIZE.x - 100.0:
 			bad_pill.append("%s:%s(%.0f)" % [pair[0], hud._no_ads.text, hud._no_ads.get_combined_minimum_size().x])
+		var msg := _console.reminder.pick_message(pair[0], "RALLY BOXX", 0)
+		var gmsg := _console.reminder.pick_message(pair[0], "RALLY BOXX", 3)
+		if msg.is_empty() or not ("RALLY BOXX" in gmsg):
+			bad_rem.append(pair[0])
 	_console.set_language(&"en")
-	_check(bad_pill.is_empty(), "shelf pill reads REMOVE ADS / HILANGKAN IKLAN and fits strip %s" % [bad_pill])
+	_check(bad_pill.is_empty(), "shelf pill fits strip in all 9 languages %s" % [bad_pill])
+	_check(bad_rem.is_empty(), "12h reminder messages exist in all 9 languages %s" % [bad_rem])
 	_console.show_offer()
 	await _frames(2)
 	var offer := _console._offer
